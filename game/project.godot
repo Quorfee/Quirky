@@ -1,0 +1,38 @@
+; Engine configuration file.
+; Quirky — First Playable Slice (FEAT-0001)
+
+config_version=5
+
+[application]
+
+config/name="Quirky"
+config/description="Slapstick cartoon competitive platformer where cooperative pet species pairs battle for human privileges and total house and garden dominance."
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/handheld/orientation=0
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+
+[layer_names]
+
+2d_physics/layer_1="world"
+2d_physics/layer_2="pets"
+2d_physics/layer_3="human"
+2d_physics/layer_4="traps"
+2d_physics/layer_5="pickups"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(1, 0.960784, 0.839216, 1)
