@@ -23,3 +23,8 @@ Full definitions live in `docs/roles/`. In short:
 ## 4. Branding Rules
 - All visual/UI work should reference `branding/BRAND.md`.
 - Specify colors with **exact RGB values** alongside any descriptive names.
+
+## 5. Core Game Aim (Design North Star)
+Every mechanic, AI behavior, level layout, and UI decision in **Quirky** must serve this core aim:
+- **Cooperative within species, competitive outside:** The 8 main characters form 4 pet species pairs (Dogs, Cats, Rabbits, Guinea Pigs). Your species pair works **together cooperatively** to defeat the other species pairs — and every rival species pair also cooperates internally while competing fiercely against all other species (whether controlled by humans or AI).
+- **Human privileges & total house and garden dominance:** Species pairs battle across indoor rooms and outdoor garden zones to win **human privileges** (impressing human denizens for power-pill boosts and status), with **total house and garden dominance** as the ultimate aim of the game.

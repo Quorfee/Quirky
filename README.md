@@ -1,12 +1,15 @@
 # Quirky
 
-A slapstick cartoon competitive platformer set inside a bustling family home — blending the territory-claiming platform action of **Bounty Bob Strikes Back**, the lively multi-tier arcade rooms and power-ups of **Bubble Bobble**, and the sneaky hidden-trap rivalry of **Spy vs. Spy**.
+A slapstick cartoon competitive platformer set across a bustling family house and garden — blending the territory-claiming platform action of **Bounty Bob Strikes Back**, the lively multi-tier arcade rooms and power-ups of **Bubble Bobble**, and the sneaky hidden-trap rivalry of **Spy vs. Spy**.
+
+## Core Aim
+Your **species pair works together cooperatively** to defeat the other three species pairs — which likewise act as **cooperative pairs within their own species and competitive rivals outside** — battling for **human privileges**, with **total house and garden dominance** as the ultimate aim of the game.
 
 ## The Pitch
-- **Playable Cast (8 Characters / 4 Species Pairs):** Play as one of a pair of **pet dogs**, **pet cats**, **pet rabbits**, or **pet guinea pigs**.
-- **Multiplayer & AI Rivals:** Supports multiplayer including **local play**, where each human player picks from the 8-pet roster and the computer controls the remaining pets.
-- **Core Loop:** Battle across home-based "room" platform levels to dominate each room's territory, grab household power-ups, and **impress the human denizens** (acting like game-swinging power pills).
-- **Hidden Species Traps:** Each species can plant and conceal unique traps to temporarily disable rival pets or wipe out their territorial progress — and inevitably, the humans walk straight into every trap.
+- **Playable Cast (8 Characters / 4 Cooperative Species Pairs):** Play as one of a pair of **pet dogs**, **pet cats**, **pet rabbits**, or **pet guinea pigs**.
+- **Multiplayer & AI Rivals:** Supports multiplayer including **local play**, where each human player picks from the 8-pet roster and the computer controls the remaining pets — always keeping intra-species pair cooperation and inter-species rivalry intact.
+- **Core Loop:** Battle across home rooms and garden levels to claim territory, grab household power-ups, and **impress the human denizens** (acting like game-swinging power pills) to earn human privileges and push toward total house and garden dominance.
+- **Hidden Species Traps:** Each species can plant and conceal unique traps to temporarily disable rival species or wipe out their territorial progress — and inevitably, the humans walk straight into every trap.
 - **Art Style:** Classic Saturday-morning cartoon slapstick inspired by *Tom and Jerry*, *Bugs Bunny*, and *The Simpsons*.
 
 ## Engine & Target Platforms
