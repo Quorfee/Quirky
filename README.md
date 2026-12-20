@@ -28,7 +28,7 @@ Your **species pair works together cooperatively** to defeat the other three spe
 ## How to Open & Run
 1. Install **Godot 4** (4.4+ Standard / GDScript build).
 2. Open Godot 4 and import `game/project.godot`.
-3. Press **F5** (Play Project) to launch **The Living Room** slice.
+3. Press **F5** (Play Project) to pick any of the **8 playable levels** (4 Living Room human rearrangements + 4 Garden Lawn seasons) and your species pair, then click **START LEVEL BATTLE!**.
 4. **Controls:**
    - **Player 1 (Keyboard / Gamepad 1):** `WASD` (or `Arrow Keys` in 1P mode) to move/jump/drop, `E` / `F` / `Shift` to hide a species trap, `Q` / `G` to charm the Human Denizen (Gamepad: `A` Jump, `X` Trap, `B` Charm).
    - **Player 2 (Local 2P Mode / Gamepad 2):** `Arrow Keys` to move/jump/drop, `/` or `Ctrl` to hide a trap, `.` or `Enter` to charm.

@@ -1,6 +1,6 @@
 class_name Main
 extends Node
-## Root orchestrator connecting LivingRoom, GameHUD, and Android TouchControls.
+## Root orchestrator connecting LivingRoom (reusable arena), GameHUD, and Android TouchControls.
 
 @onready var living_room: LivingRoom = $LivingRoom
 @onready var hud: GameHUD = $GameHUD
@@ -9,6 +9,7 @@ extends Node
 var _last_p1_species: int = SpeciesData.Species.DOGS
 var _last_p2_enabled: bool = false
 var _last_p2_species: int = SpeciesData.Species.DOGS
+var _current_variant_id: String = RoomVariantCatalog.DEFAULT_VARIANT_ID
 
 
 func _ready() -> void:
@@ -16,10 +17,12 @@ func _ready() -> void:
 	living_room.round_finished.connect(_on_round_finished)
 	hud.start_match_requested.connect(_on_start_match_requested)
 	hud.restart_requested.connect(_on_restart_requested)
+	hud.next_level_requested.connect(_on_next_level_requested)
+	hud.preview_variant_requested.connect(_on_preview_variant_requested)
 	hud.toggle_touch_requested.connect(_on_toggle_touch_requested)
 	touch_controls.virtual_input_updated.connect(_on_virtual_input_updated)
 
-	# Pause room simulation while the initial pet-pair selector is shown
+	# Pause room simulation while the initial level/pet-pair selector is shown
 	living_room.round_active = false
 	living_room.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -32,18 +35,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_restart_requested()
 
 
-func _on_start_match_requested(p1_species: int, p2_enabled: bool, p2_species: int) -> void:
+func _on_preview_variant_requested(variant_id: String) -> void:
+	_current_variant_id = variant_id
+	living_room.load_variant(variant_id)
+
+
+func _on_start_match_requested(p1_species: int, p2_enabled: bool, p2_species: int, variant_id: String) -> void:
 	_last_p1_species = p1_species
 	_last_p2_enabled = p2_enabled
 	_last_p2_species = p2_species
+	_current_variant_id = variant_id
 	living_room.process_mode = Node.PROCESS_MODE_INHERIT
-	living_room.start_round(p1_species, p2_enabled, p2_species)
+	living_room.start_round(p1_species, p2_enabled, p2_species, variant_id)
 	hud.hide_overlays()
 
 
 func _on_restart_requested() -> void:
 	living_room.process_mode = Node.PROCESS_MODE_INHERIT
-	living_room.start_round(_last_p1_species, _last_p2_enabled, _last_p2_species)
+	living_room.start_round(_last_p1_species, _last_p2_enabled, _last_p2_species, _current_variant_id)
+	hud.hide_overlays()
+
+
+func _on_next_level_requested() -> void:
+	_current_variant_id = RoomVariantCatalog.get_next_variant_id(_current_variant_id)
+	hud.sync_selected_variant(_current_variant_id)
+	living_room.process_mode = Node.PROCESS_MODE_INHERIT
+	living_room.start_round(_last_p1_species, _last_p2_enabled, _last_p2_species, _current_variant_id)
 	hud.hide_overlays()
 
 

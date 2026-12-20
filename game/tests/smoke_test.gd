@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless automated smoke test for Quirky FEAT-0001 (First Playable Slice).
+## Headless automated smoke test for Quirky (FEAT-0001 + FEAT-0002 RoomVariants & Garden Lawn).
 ## Run with: godot --headless --path game --script res://tests/smoke_test.gd
 
 var _failures: PackedStringArray = []
@@ -11,16 +11,17 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return true
 	_ran = true
-	print("=== Quirky FEAT-0001 Headless Smoke Test ===")
+	print("=== Quirky Headless Smoke Test (FEAT-0001 + FEAT-0002) ===")
 	_test_brand_palette_rgb()
-	_test_living_room_gameplay()
+	_test_room_variant_catalog()
+	_test_living_room_and_garden_gameplay()
 
-	if _failures.is_empty() and _passed >= 24:
+	if _failures.is_empty() and _passed >= 40:
 		print("ALL %d SMOKE CHECKS PASSED!" % _passed)
 		quit(0)
 	else:
-		if _passed < 24:
-			printerr("FAIL: Expected >= 24 smoke checks to execute, only ran %d" % _passed)
+		if _passed < 40:
+			printerr("FAIL: Expected >= 40 smoke checks to execute, only ran %d" % _passed)
 		for f in _failures:
 			printerr("FAIL: ", f)
 		quit(1)
@@ -49,8 +50,40 @@ func _test_brand_palette_rgb() -> void:
 	_expect(BrandPalette.HUMAN_DENIM_BLUE == Color8(68, 108, 179), "Human Denim Blue rgb(68, 108, 179)")
 
 
-func _test_living_room_gameplay() -> void:
-	print("[2] Instantiating Main.tscn & LivingRoom...")
+func _test_room_variant_catalog() -> void:
+	print("[2] Checking ADR-0002 RoomVariantCatalog (2 Core Zones x 4 Variants = 8 levels)...")
+	var all_variants := RoomVariantCatalog.get_all_variants()
+	_expect(all_variants.size() == 8, "RoomVariantCatalog defines 8 playable level presets")
+
+	var living := RoomVariantCatalog.get_variants_for_zone(RoomVariantCatalog.ZONE_LIVING_ROOM)
+	var garden := RoomVariantCatalog.get_variants_for_zone(RoomVariantCatalog.ZONE_GARDEN_LAWN)
+	_expect(living.size() == 4, "Living Room has 4 indoor human rearrangement variants")
+	_expect(garden.size() == 4, "Garden Lawn has 4 outdoor seasonal variants")
+
+	var seasons_seen: Array[String] = []
+	for g in garden:
+		seasons_seen.append(String(g["season"]))
+	_expect(
+		seasons_seen.has("spring") and seasons_seen.has("summer") and seasons_seen.has("autumn") and seasons_seen.has("winter"),
+		"Garden Lawn covers all 4 seasons (Spring, Summer, Autumn, Winter)"
+	)
+
+	var winter := RoomVariantCatalog.get_variant("garden_lawn_winter")
+	var spring := RoomVariantCatalog.get_variant("garden_lawn_spring")
+	var autumn := RoomVariantCatalog.get_variant("garden_lawn_autumn")
+	_expect(float(winter["friction_mult"]) < 0.5, "Winter Garden Lawn applies Icy Slide low friction modifier")
+	_expect(float(spring["jump_mult"]) > 1.05, "Spring Garden Lawn applies Spring Bounce jump boost")
+	_expect(bool(autumn["trap_stealth_bonus"]), "Autumn Garden Lawn enables Leaf Cover trap stealth bonus")
+
+	# Cycling through Next Level wraps cleanly through all 8 variants
+	var cursor := RoomVariantCatalog.DEFAULT_VARIANT_ID
+	for _i in range(8):
+		cursor = RoomVariantCatalog.get_next_variant_id(cursor)
+	_expect(cursor == RoomVariantCatalog.DEFAULT_VARIANT_ID, "Next-level cycling wraps cleanly across all 8 presets")
+
+
+func _test_living_room_and_garden_gameplay() -> void:
+	print("[3] Instantiating Main.tscn & verifying indoor + outdoor gameplay...")
 	var main_scene: PackedScene = load("res://scenes/Main.tscn")
 	_expect(main_scene != null, "Main.tscn loads cleanly")
 	if main_scene == null:
@@ -60,8 +93,8 @@ func _test_living_room_gameplay() -> void:
 	root.add_child(main_inst)
 
 	var room: LivingRoom = main_inst.get_node("LivingRoom")
-	_expect(room != null, "LivingRoom node present")
-	room.start_round(SpeciesData.Species.DOGS, true, SpeciesData.Species.DOGS)
+	_expect(room != null, "LivingRoom reusable arena node present")
+	room.start_round(SpeciesData.Species.DOGS, true, SpeciesData.Species.DOGS, "living_room_everyday")
 
 	# Verify 8 pets across 4 cooperative species pairs
 	_expect(room.pets.size() == 8, "All 8 pets spawned (4 cooperative species pairs)")
@@ -105,9 +138,9 @@ func _test_living_room_gameplay() -> void:
 	_expect(sample_tile.owner_species == SpeciesData.Species.NONE, "Springing Dog trap wipes nearby rival Cat territory")
 
 	# Verify Human Denizen: impression awards Human Privileges to BOTH partners in species pair
-	var dog_priv_before: int = room.privilege_stars[SpeciesData.Species.DOGS]
+	var dog_priv_before: int = int(room.privilege_stars[SpeciesData.Species.DOGS])
 	room.human.add_impression(SpeciesData.Species.DOGS, 100.0)
-	_expect(room.privilege_stars[SpeciesData.Species.DOGS] == dog_priv_before + 1, "Impressing Human awards Human Privileges star to Dogs pair")
+	_expect(int(room.privilege_stars[SpeciesData.Species.DOGS]) == dog_priv_before + 1, "Impressing Human awards Human Privileges star to Dogs pair")
 	_expect(dog_pets[0].privilege_timer > 0.0 and dog_pets[1].privilege_timer > 0.0, "Human Privileges Power-Pill surge activates for BOTH Dogs in the pair")
 
 	# Verify Human Denizen inevitably blunders into EVERY planted trap
@@ -122,16 +155,36 @@ func _test_living_room_gameplay() -> void:
 	var collected := duster.collect_by(dog_pets[1], room)
 	_expect(collected and room.territory_grid.get_species_count(SpeciesData.Species.DOGS) >= before_dogs, "Household power-up (Feather Duster) collects cleanly")
 
-	# Verify round win condition fires and declares winning species pair
+	# Verify dynamic level loading across all 8 presets (rearrangements + seasons)
+	var everyday_tiles := room.territory_grid.get_total_tiles()
+	var distinct_tile_counts: Dictionary = {}
+	for v in RoomVariantCatalog.get_all_variants():
+		room.load_variant(String(v["id"]))
+		var tcount := room.territory_grid.get_total_tiles()
+		distinct_tile_counts[tcount] = true
+		_expect(tcount >= 40, "Variant '%s' builds >= 40 claimable tiles (%d)" % [v["id"], tcount])
+	_expect(distinct_tile_counts.size() >= 2 and everyday_tiles >= 40, "Rearrangements & seasons rebuild distinct platform layouts")
+
+	# Verify Autumn Leaf Cover stealth & Winter Icy Slide outdoor round completion
+	room.start_round(SpeciesData.Species.RABBITS, false, SpeciesData.Species.RABBITS, "garden_lawn_autumn")
+	var autumn_trap := room.plant_trap_for_pet(room.pets[0])
+	_expect(autumn_trap.extra_stealth, "Autumn Garden Lawn marks planted traps with Leaf Cover stealth")
+
+	room.start_round(SpeciesData.Species.RABBITS, false, SpeciesData.Species.RABBITS, "garden_lawn_winter")
+	_expect(room.get_friction_mult() < 0.5, "Winter Garden Lawn exposes low friction_mult to pets")
+
 	var round_summaries: Array = []
 	room.round_finished.connect(func(summary: Dictionary): round_summaries.append(summary))
-	# Claim >= 75% of all tiles for Dogs to trigger total room dominance win
 	var total := room.territory_grid.get_total_tiles()
 	var target := int(ceil(float(total) * LivingRoom.DOMINANCE_WIN_RATIO))
 	for i in range(target):
-		room.territory_grid.tiles[i].claim(SpeciesData.Species.DOGS)
-	_expect(not room.round_active and round_summaries.size() == 1, "Reaching 75% dominance finishes the round immediately")
+		room.territory_grid.tiles[i].claim(SpeciesData.Species.RABBITS)
+	_expect(not room.round_active and round_summaries.size() == 1, "Reaching 75% dominance finishes the Garden Lawn Winter round")
 	if not round_summaries.is_empty():
-		_expect(round_summaries[0]["winner_species"] == SpeciesData.Species.DOGS, "Round victory summary declares Dogs pair as winner")
+		_expect(
+			round_summaries[0]["winner_species"] == SpeciesData.Species.RABBITS
+			and round_summaries[0]["variant_id"] == "garden_lawn_winter",
+			"Victory summary declares Rabbits winner of Garden Lawn: Winter"
+		)
 
 	main_inst.queue_free()

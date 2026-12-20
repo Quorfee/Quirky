@@ -22,3 +22,13 @@ const HUMAN_DENIM_BLUE := Color8(68, 108, 179)     # rgb(68, 108, 179) - Human D
 const NEUTRAL_TILE_FILL := Color8(232, 220, 190)
 const FURNITURE_WOOD := Color8(168, 112, 66)
 const WALLPAPER_STRIPE := Color8(248, 235, 198)
+
+# Derived Outdoor Garden seasonal backdrop tints (anchored to BRAND.md palette)
+const GARDEN_SPRING_SKY := Color8(186, 232, 250)
+const GARDEN_SUMMER_SKY := Color8(135, 206, 245)
+const GARDEN_AUTUMN_SKY := Color8(255, 222, 173)
+const GARDEN_WINTER_SKY := Color8(214, 232, 248)
+const GARDEN_LAWN_EARTH := Color8(118, 170, 92)
+const GARDEN_AUTUMN_EARTH := Color8(194, 124, 58)
+const GARDEN_WINTER_SNOW := Color8(242, 248, 255)
+const GARDEN_FENCE_WOOD := Color8(212, 174, 126)

@@ -6,7 +6,7 @@ extends CharacterBody2D
 
 const BASE_SPEED := 265.0
 const GRAVITY := 1040.0
-const JUMP_VELOCITY := -520.0
+const JUMP_VELOCITY := -575.0
 const COYOTE_TIME := 0.11
 const JUMP_BUFFER_TIME := 0.12
 const TRAP_COOLDOWN_SEC := 4.5
@@ -167,12 +167,15 @@ func _physics_process(delta: float) -> void:
 		if privilege_timer > 0.0:
 			speed_mult *= 1.32
 
+		var friction_mult: float = _room.get_friction_mult() if (_room != null and _room.has_method("get_friction_mult")) else 1.0
+		var env_jump_mult: float = _room.get_jump_mult() if (_room != null and _room.has_method("get_jump_mult")) else 1.0
+
 		var move_x: float = inputs["move_x"]
 		if absf(move_x) > 0.05:
 			facing = signf(move_x)
-			velocity.x = move_toward(velocity.x, move_x * BASE_SPEED * speed_mult, 1950.0 * delta)
+			velocity.x = move_toward(velocity.x, move_x * BASE_SPEED * speed_mult, 1950.0 * friction_mult * delta)
 		else:
-			velocity.x = move_toward(velocity.x, 0.0, 1750.0 * delta)
+			velocity.x = move_toward(velocity.x, 0.0, 1750.0 * friction_mult * delta)
 
 		if inputs["drop"] and is_on_floor() and global_position.y < 610.0:
 			position.y += 4.0
@@ -183,7 +186,7 @@ func _physics_process(delta: float) -> void:
 		if _jump_buffer > 0.0:
 			_jump_buffer = maxf(0.0, _jump_buffer - delta)
 			if _coyote_timer > 0.0:
-				var jump_mult := 1.12 if (speed_boost_timer > 0.0 or privilege_timer > 0.0) else 1.0
+				var jump_mult := (1.12 if (speed_boost_timer > 0.0 or privilege_timer > 0.0) else 1.0) * env_jump_mult
 				velocity.y = JUMP_VELOCITY * jump_mult
 				_coyote_timer = 0.0
 				_jump_buffer = 0.0
