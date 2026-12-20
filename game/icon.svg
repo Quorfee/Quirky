@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="6" y="6" width="116" height="116" rx="24" fill="rgb(255, 217, 15)" stroke="rgb(24, 20, 37)" stroke-width="8"/>
-  <circle cx="44" cy="48" r="14" fill="rgb(235, 149, 50)" stroke="rgb(24, 20, 37)" stroke-width="5"/>
-  <circle cx="84" cy="48" r="14" fill="rgb(142, 68, 173)" stroke="rgb(24, 20, 37)" stroke-width="5"/>
-  <circle cx="44" cy="84" r="14" fill="rgb(46, 204, 113)" stroke="rgb(24, 20, 37)" stroke-width="5"/>
-  <circle cx="84" cy="84" r="14" fill="rgb(240, 98, 146)" stroke="rgb(24, 20, 37)" stroke-width="5"/>
-  <text x="64" y="72" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="34" fill="rgb(255, 255, 255)" stroke="rgb(24, 20, 37)" stroke-width="4" paint-order="stroke">Q</text>
-</svg>

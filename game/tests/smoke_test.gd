@@ -48,6 +48,16 @@ func _test_brand_palette_rgb() -> void:
 	_expect(BrandPalette.RABBITS_GREEN == Color8(46, 204, 113), "Rabbits Green rgb(46, 204, 113)")
 	_expect(BrandPalette.GUINEA_PIGS_PINK == Color8(240, 98, 146), "Guinea Pigs Pink rgb(240, 98, 146)")
 	_expect(BrandPalette.HUMAN_DENIM_BLUE == Color8(68, 108, 179), "Human Denim Blue rgb(68, 108, 179)")
+	_expect(BrandPalette.SEAL_CREAM == Color8(242, 237, 223), "Logo Seal Cream rgb(242, 237, 223)")
+	_expect(BrandPalette.SEAL_INK == Color8(20, 13, 12), "Logo Seal Ink rgb(20, 13, 12)")
+	_expect(BrandPalette.SEAL_SEPIA == Color8(53, 38, 33), "Logo Seal Sepia rgb(53, 38, 33)")
+
+	var icon_path := ProjectSettings.globalize_path("res://icon.png")
+	var icon_img := Image.load_from_file(icon_path)
+	_expect(icon_img != null and icon_img.get_width() == 512 and icon_img.get_height() == 512, "App icon res://icon.png loads as 512x512 PNG")
+	var badge_path := ProjectSettings.globalize_path(GameHUD.LOGO_TEXTURE_PATH)
+	var badge_img := Image.load_from_file(badge_path)
+	_expect(badge_img != null and badge_img.get_width() == 440 and badge_img.get_height() == 440, "In-game logo badge res://assets/branding/quirky-logo-badge.png loads cleanly")
 
 
 func _test_room_variant_catalog() -> void:
@@ -94,6 +104,8 @@ func _test_living_room_and_garden_gameplay() -> void:
 
 	var room: LivingRoom = main_inst.get_node("LivingRoom")
 	_expect(room != null, "LivingRoom reusable arena node present")
+	var hud: GameHUD = main_inst.get_node("GameHUD")
+	_expect(hud != null and hud.get_logo_texture() != null, "GameHUD loads official Quirky logo badge onto title screen")
 	room.start_round(SpeciesData.Species.DOGS, true, SpeciesData.Species.DOGS, "living_room_everyday")
 
 	# Verify 8 pets across 4 cooperative species pairs

@@ -11,6 +11,11 @@ const LIVING_ROOM_CREAM := Color8(255, 245, 214)   # rgb(255, 245, 214)- Warm ba
 const INK_BLACK := Color8(24, 20, 37)              # rgb(24, 20, 37)   - Cartoon outlines & primary text
 const PAPER_WHITE := Color8(255, 255, 255)         # rgb(255, 255, 255)- Highlights & speech bubbles
 
+# Official Logo Seal & Stamp Colors (branding/BRAND.md)
+const SEAL_CREAM := Color8(242, 237, 223)          # rgb(242, 237, 223)- Logo seal paper cream
+const SEAL_INK := Color8(20, 13, 12)               # rgb(20, 13, 12)   - Logo seal distressed ink
+const SEAL_SEPIA := Color8(53, 38, 33)             # rgb(53, 38, 33)   - Logo inner ring & mid-tone sepia
+
 # Species Team & Territory Colors
 const DOGS_AMBER := Color8(235, 149, 50)           # rgb(235, 149, 50) - Dogs (2)
 const CATS_PURPLE := Color8(142, 68, 173)          # rgb(142, 68, 173) - Cats (2)
