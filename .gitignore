@@ -21,5 +21,23 @@ mono_crash.*.json
 
 # Export outputs
 *.exe
+export_presets.cfg
+exports/
 # Uncomment if your project does not version PCK files as runtime dependencies.
 # *.pck
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# .NET / C# (if used with Godot or tools)
+bin/
+obj/
+*.user
+
+# Temp & Archives
+tmp/
+*.log

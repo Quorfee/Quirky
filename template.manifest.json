@@ -1,0 +1,28 @@
+{
+  "templateVersion": "1.0.0",
+  "project": {
+    "name": "Quirky",
+    "slug": "quirky",
+    "summary": "A slapstick cartoon home-platformer (Bounty Bob Strikes Back x Bubble Bobble x Spy vs. Spy) where pairs of pet dogs, cats, rabbits, and guinea pigs compete to dominate rooms, impress humans, and plant hidden traps.",
+    "engine": "Godot 4",
+    "engineRecommendation": "Godot 4 (confirmed during bootstrap)",
+    "targetPlatform": "Android & Windows (store releases)"
+  },
+  "bootstrap": {
+    "status": "complete",
+    "instructionsFile": "BOOTSTRAP.md",
+    "canonicalRulesFile": "AGENTS.md"
+  },
+  "roles": {
+    "leadDeveloper": ["Claude Code", "Antigravity"],
+    "officeManager": ["GitHub", "GitHub Copilot"],
+    "architectsAssistant": ["Gemini"],
+    "humanOwner": "Project Owner"
+  },
+  "defaults": {
+    "workflow": "pr-centric",
+    "docsFormat": "markdown",
+    "brandingDir": "branding/",
+    "colorSpec": "RGB"
+  }
+}
