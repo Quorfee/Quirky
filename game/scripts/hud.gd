@@ -1,10 +1,13 @@
 class_name GameHUD
 extends CanvasLayer
-## Cartoon scoreboard HUD, quick Pet Pair / 1P-2P picker, and Round Victory screen.
+## Cartoon scoreboard HUD, Core Zone x 4-Variant level picker, Pet Pair / 1P-2P selector,
+## and Round Victory screen with Next Level progression (ADR-0002).
 ## Uses exact RGB values from branding/BRAND.md.
 
-signal start_match_requested(p1_species: int, p2_enabled: bool, p2_species: int)
+signal start_match_requested(p1_species: int, p2_enabled: bool, p2_species: int, variant_id: String)
 signal restart_requested()
+signal next_level_requested()
+signal preview_variant_requested(variant_id: String)
 signal toggle_touch_requested()
 
 var _timer_label: Label = null
@@ -16,9 +19,16 @@ var _victory_panel: PanelContainer = null
 var _victory_title: Label = null
 var _victory_body: Label = null
 
+var _selected_zone_id: String = RoomVariantCatalog.ZONE_LIVING_ROOM
+var _selected_variant_id: String = RoomVariantCatalog.DEFAULT_VARIANT_ID
 var _selected_p1_species: int = SpeciesData.Species.DOGS
 var _selected_p2_enabled: bool = false
 var _selected_p2_species: int = SpeciesData.Species.DOGS
+
+var _zone_buttons: Dictionary = {}
+var _variant_row: HBoxContainer = null
+var _variant_buttons: Dictionary = {}
+var _modifier_hint: Label = null
 var _p1_buttons: Dictionary = {}
 var _p2_buttons: Dictionary = {}
 var _p2_toggle_btn: Button = null
@@ -53,17 +63,17 @@ func _build_top_bar() -> void:
 	add_child(top)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 12)
+	hbox.add_theme_constant_override("separation", 10)
 	top.add_child(hbox)
 
-	# Room title + Timer badge
+	# Active Zone / Variant + Timer badge
 	var timer_box := PanelContainer.new()
 	timer_box.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW, 3, 8))
 	hbox.add_child(timer_box)
 
 	_timer_label = Label.new()
-	_timer_label.text = "LIVING ROOM  01:30"
-	_timer_label.add_theme_font_size_override("font_size", 18)
+	_timer_label.text = "LIVING ROOM: EVERYDAY  01:30"
+	_timer_label.add_theme_font_size_override("font_size", 15)
 	_timer_label.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	timer_box.add_child(_timer_label)
 
@@ -80,7 +90,7 @@ func _build_top_bar() -> void:
 
 		var lbl := Label.new()
 		lbl.text = "%s: 0%%" % SpeciesData.get_species_name(sp)
-		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.add_theme_font_size_override("font_size", 13)
 		lbl.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 		vbox.add_child(lbl)
 		_species_labels[sp] = lbl
@@ -112,7 +122,7 @@ func _build_top_bar() -> void:
 
 	_status_label = Label.new()
 	_status_label.text = "Human Trips: 0"
-	_status_label.add_theme_font_size_override("font_size", 14)
+	_status_label.add_theme_font_size_override("font_size", 13)
 	_status_label.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
 	status_box.add_child(_status_label)
 
@@ -125,12 +135,12 @@ func _build_bottom_hint_bar() -> void:
 	add_child(bar)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 14)
+	hbox.add_theme_constant_override("separation", 12)
 	bar.add_child(hbox)
 
 	var hint := Label.new()
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.text = "P1: WASD/Arrows Move+Jump | E/F Trap | Q/G Charm Human   ||   P2 (2P Mode): Arrows + / Trap + . Charm   ||   Goal: Cooperative species pair wins 75% room or leads at 0:00!"
+	hint.text = "P1: WASD/Arrows Move+Jump | E/F Trap | Q/G Charm Human   ||   P2: Arrows + / Trap + . Charm   ||   Goal: Cooperative species pair wins 75% zone or leads at 0:00!"
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
 	hbox.add_child(hint)
@@ -143,7 +153,7 @@ func _build_bottom_hint_bar() -> void:
 	hbox.add_child(touch_btn)
 
 	var pets_btn := Button.new()
-	pets_btn.text = "Change Pets / 2P"
+	pets_btn.text = "Level / Pets / 2P"
 	pets_btn.focus_mode = Control.FOCUS_NONE
 	pets_btn.add_theme_font_size_override("font_size", 12)
 	pets_btn.pressed.connect(show_setup_overlay)
@@ -152,34 +162,71 @@ func _build_bottom_hint_bar() -> void:
 
 func _build_setup_overlay() -> void:
 	_setup_panel = PanelContainer.new()
-	_setup_panel.position = Vector2(270.0, 118.0)
-	_setup_panel.size = Vector2(740.0, 470.0)
+	_setup_panel.position = Vector2(210.0, 82.0)
+	_setup_panel.size = Vector2(860.0, 585.0)
 	_setup_panel.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.LIVING_ROOM_CREAM, 4, 16))
 	add_child(_setup_panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 10)
 	_setup_panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "QUIRKY — THE LIVING ROOM"
+	title.text = "QUIRKY — HOUSE & GARDEN DOMINANCE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_font_size_override("font_size", 26)
 	title.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(title)
 
 	var subtitle := Label.new()
-	subtitle.text = "Work together with your species partner to defeat the other 3 cooperative species pairs for Human Privileges and total house & garden dominance!"
+	subtitle.text = "Cooperative species pairs battle rival species for Human Privileges across rearranged indoor rooms and 4-season outdoor garden zones!"
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_font_size_override("font_size", 14)
 	subtitle.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(subtitle)
 
+	# Core Zone picker (Indoor Living Room vs Outdoor Garden Lawn)
+	var zone_lbl := Label.new()
+	zone_lbl.text = "1. Pick Core Zone & Variant (8 playable levels — 2 core zones x 4):"
+	zone_lbl.add_theme_font_size_override("font_size", 15)
+	zone_lbl.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
+	vbox.add_child(zone_lbl)
+
+	var zone_row := HBoxContainer.new()
+	zone_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(zone_row)
+	for z in RoomVariantCatalog.get_zones():
+		var zid: String = z["zone_id"]
+		var btn := Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.text = "%s — %s" % [z["zone_name"], z["category"]]
+		btn.pressed.connect(func():
+			_selected_zone_id = zid
+			var variants := RoomVariantCatalog.get_variants_for_zone(zid)
+			if not variants.is_empty():
+				_selected_variant_id = variants[0]["id"]
+				preview_variant_requested.emit(_selected_variant_id)
+			_rebuild_variant_buttons()
+			_refresh_setup_buttons()
+		)
+		zone_row.add_child(btn)
+		_zone_buttons[zid] = btn
+
+	_variant_row = HBoxContainer.new()
+	_variant_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(_variant_row)
+
+	_modifier_hint = Label.new()
+	_modifier_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_modifier_hint.add_theme_font_size_override("font_size", 13)
+	_modifier_hint.add_theme_color_override("font_color", BrandPalette.HUMAN_DENIM_BLUE)
+	vbox.add_child(_modifier_hint)
+
 	# Player 1 species row
 	var p1_lbl := Label.new()
-	p1_lbl.text = "Player 1 Species Pair (paired with AI or P2 teammate):"
-	p1_lbl.add_theme_font_size_override("font_size", 16)
+	p1_lbl.text = "2. Pick Player 1 Species Pair (paired with AI or P2 teammate):"
+	p1_lbl.add_theme_font_size_override("font_size", 15)
 	p1_lbl.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(p1_lbl)
 
@@ -224,24 +271,61 @@ func _build_setup_overlay() -> void:
 		_p2_buttons[sp] = btn
 
 	var start_btn := Button.new()
-	start_btn.text = "START ROOM BATTLE!"
-	start_btn.custom_minimum_size = Vector2(0.0, 54.0)
-	start_btn.add_theme_font_size_override("font_size", 22)
+	start_btn.text = "START LEVEL BATTLE!"
+	start_btn.custom_minimum_size = Vector2(0.0, 50.0)
+	start_btn.add_theme_font_size_override("font_size", 21)
 	start_btn.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	start_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW, 3, 12))
 	start_btn.add_theme_stylebox_override("hover", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW.lightened(0.15), 3, 12))
 	start_btn.pressed.connect(func():
 		_setup_panel.visible = false
 		_victory_panel.visible = false
-		start_match_requested.emit(_selected_p1_species, _selected_p2_enabled, _selected_p2_species)
+		start_match_requested.emit(_selected_p1_species, _selected_p2_enabled, _selected_p2_species, _selected_variant_id)
 	)
 	vbox.add_child(start_btn)
 
+	_rebuild_variant_buttons()
 	_refresh_setup_buttons()
 	_setup_panel.visible = true
 
 
+func _rebuild_variant_buttons() -> void:
+	for child in _variant_row.get_children():
+		child.queue_free()
+	_variant_buttons.clear()
+
+	for v in RoomVariantCatalog.get_variants_for_zone(_selected_zone_id):
+		var vid: String = v["id"]
+		var btn := Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.text = v["variant_name"]
+		btn.pressed.connect(func():
+			_selected_variant_id = vid
+			preview_variant_requested.emit(vid)
+			_refresh_setup_buttons()
+		)
+		_variant_row.add_child(btn)
+		_variant_buttons[vid] = btn
+
+
 func _refresh_setup_buttons() -> void:
+	for zid in _zone_buttons.keys():
+		var btn: Button = _zone_buttons[zid]
+		var active: bool = zid == _selected_zone_id
+		var col := BrandPalette.SKY_BLUE if active else BrandPalette.PAPER_WHITE
+		btn.add_theme_stylebox_override("normal", _make_cartoon_box(col, 4 if active else 2, 10))
+		btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE if active else BrandPalette.INK_BLACK)
+
+	for vid in _variant_buttons.keys():
+		var vbtn: Button = _variant_buttons[vid]
+		var vactive: bool = vid == _selected_variant_id
+		var vcol := BrandPalette.SUNSHINE_YELLOW if vactive else BrandPalette.PAPER_WHITE
+		vbtn.add_theme_stylebox_override("normal", _make_cartoon_box(vcol, 4 if vactive else 2, 8))
+		vbtn.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
+
+	var current_v := RoomVariantCatalog.get_variant(_selected_variant_id)
+	_modifier_hint.text = "Selected: %s  —  Twist: %s" % [current_v["full_title"], current_v["modifier_label"]]
+
 	for sp in SpeciesData.ALL_SPECIES:
 		var col := SpeciesData.get_color(sp)
 		var p1_btn: Button = _p1_buttons[sp]
@@ -264,8 +348,8 @@ func _refresh_setup_buttons() -> void:
 
 func _build_victory_overlay() -> void:
 	_victory_panel = PanelContainer.new()
-	_victory_panel.position = Vector2(310.0, 165.0)
-	_victory_panel.size = Vector2(660.0, 360.0)
+	_victory_panel.position = Vector2(280.0, 155.0)
+	_victory_panel.size = Vector2(720.0, 380.0)
 	_victory_panel.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.LIVING_ROOM_CREAM, 4, 16))
 	_victory_panel.visible = false
 	add_child(_victory_panel)
@@ -275,9 +359,9 @@ func _build_victory_overlay() -> void:
 	_victory_panel.add_child(vbox)
 
 	_victory_title = Label.new()
-	_victory_title.text = "DOGS DOMINATE THE LIVING ROOM!"
+	_victory_title.text = "DOGS DOMINATE THE LEVEL!"
 	_victory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_victory_title.add_theme_font_size_override("font_size", 28)
+	_victory_title.add_theme_font_size_override("font_size", 26)
 	_victory_title.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(_victory_title)
 
@@ -285,21 +369,34 @@ func _build_victory_overlay() -> void:
 	_victory_body.text = ""
 	_victory_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_victory_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_victory_body.add_theme_font_size_override("font_size", 17)
+	_victory_body.add_theme_font_size_override("font_size", 16)
 	_victory_body.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(_victory_body)
 
 	var btn_row := HBoxContainer.new()
-	btn_row.add_theme_constant_override("separation", 12)
+	btn_row.add_theme_constant_override("separation", 10)
 	vbox.add_child(btn_row)
+
+	var next_btn := Button.new()
+	next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	next_btn.custom_minimum_size = Vector2(0.0, 48.0)
+	next_btn.text = "NEXT LEVEL >>"
+	next_btn.add_theme_font_size_override("font_size", 18)
+	next_btn.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
+	next_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW, 3, 12))
+	next_btn.pressed.connect(func():
+		_victory_panel.visible = false
+		next_level_requested.emit()
+	)
+	btn_row.add_child(next_btn)
 
 	var again_btn := Button.new()
 	again_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	again_btn.custom_minimum_size = Vector2(0.0, 48.0)
-	again_btn.text = "PLAY AGAIN"
-	again_btn.add_theme_font_size_override("font_size", 20)
-	again_btn.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
-	again_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW, 3, 12))
+	again_btn.text = "REPLAY"
+	again_btn.add_theme_font_size_override("font_size", 18)
+	again_btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
+	again_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.RABBITS_GREEN, 3, 12))
 	again_btn.pressed.connect(func():
 		_victory_panel.visible = false
 		restart_requested.emit()
@@ -309,12 +406,20 @@ func _build_victory_overlay() -> void:
 	var change_btn := Button.new()
 	change_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	change_btn.custom_minimum_size = Vector2(0.0, 48.0)
-	change_btn.text = "CHANGE PETS"
-	change_btn.add_theme_font_size_override("font_size", 20)
+	change_btn.text = "LEVEL / PETS"
+	change_btn.add_theme_font_size_override("font_size", 18)
 	change_btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
 	change_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SKY_BLUE, 3, 12))
 	change_btn.pressed.connect(show_setup_overlay)
 	btn_row.add_child(change_btn)
+
+
+func sync_selected_variant(variant_id: String) -> void:
+	var v := RoomVariantCatalog.get_variant(variant_id)
+	_selected_zone_id = v["zone_id"]
+	_selected_variant_id = v["id"]
+	_rebuild_variant_buttons()
+	_refresh_setup_buttons()
 
 
 func show_setup_overlay() -> void:
@@ -331,7 +436,8 @@ func update_state(state: Dictionary) -> void:
 	var sec := int(ceil(state.get("time_remaining", 0.0)))
 	var mins := sec / 60
 	var rem := sec % 60
-	_timer_label.text = "LIVING ROOM  %02d:%02d" % [mins, rem]
+	var title_txt: String = String(state.get("full_title", "LIVING ROOM"))
+	_timer_label.text = "%s  %02d:%02d" % [title_txt, mins, rem]
 
 	var ratios: Dictionary = state.get("ratios", {})
 	var stars: Dictionary = state.get("privilege_stars", {})
@@ -339,26 +445,27 @@ func update_state(state: Dictionary) -> void:
 
 	for sp in SpeciesData.ALL_SPECIES:
 		var pct := int(round(ratios.get(sp, 0.0) * 100.0))
-		var star_count: int = stars.get(sp, 0)
+		var star_count: int = int(stars.get(sp, 0))
 		var star_txt := " *%d" % star_count if star_count > 0 else ""
 		var crown := " [PRIVILEGED!]" if favored == sp else ""
 		_species_labels[sp].text = "%s: %d%%%s%s" % [SpeciesData.get_species_name(sp), pct, star_txt, crown]
 		_species_bars[sp].value = float(pct)
 
-	var trips: int = state.get("humans_tripped", 0)
+	var trips: int = int(state.get("humans_tripped", 0))
 	_status_label.text = "Human Trips: %d" % trips
 
 
 func show_victory(summary: Dictionary) -> void:
-	var winner_name: String = summary.get("winner_name", "Pets").to_upper()
+	var winner_name: String = String(summary.get("winner_name", "Pets")).to_upper()
+	var full_title: String = String(summary.get("full_title", "THE ROOM"))
 	var pair: Array = summary.get("winner_pair", [])
 	var pair_str := "%s & %s" % [pair[0], pair[1]] if pair.size() >= 2 else winner_name
-	var reason: String = summary.get("reason", "ROUND COMPLETE")
+	var reason: String = String(summary.get("reason", "ROUND COMPLETE"))
 	var ratios: Dictionary = summary.get("ratios", {})
 	var stars: Dictionary = summary.get("privilege_stars", {})
-	var trips: int = summary.get("humans_tripped", 0)
+	var trips: int = int(summary.get("humans_tripped", 0))
 
-	_victory_title.text = "%s WIN THE LIVING ROOM!" % winner_name
+	_victory_title.text = "%s WIN %s!" % [winner_name, full_title]
 	var lines: PackedStringArray = [
 		"%s — %s claim Human Privileges!" % [reason, pair_str],
 		"",
@@ -368,7 +475,7 @@ func show_victory(summary: Dictionary) -> void:
 		lines.append("%s: %d%% territory  |  %d Human Privilege stars" % [
 			SpeciesData.get_species_name(sp),
 			pct,
-			stars.get(sp, 0),
+			int(stars.get(sp, 0)),
 		])
 	lines.append("")
 	lines.append("Clumsy Human tripped into traps %d time(s)!" % trips)

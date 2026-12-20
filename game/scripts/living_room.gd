@@ -1,7 +1,8 @@
 class_name LivingRoom
 extends Node2D
-## First playable home room: "The Living Room" (FEAT-0001).
-## Multi-tier Bubble-Bobble-style furniture platforms with Bounty-Bob claimable tiles,
+## Data-driven reusable arena powering indoor core rooms (x 4 human rearrangements)
+## and outdoor garden zones (x 4 seasons) per ADR-0002.
+## Multi-tier Bubble-Bobble-style platforms with Bounty-Bob claimable tiles,
 ## 4 cooperative pet species pairs (8 characters), hidden Spy-vs-Spy traps,
 ## periodic household power-ups, and a patrolling clumsy Human Denizen.
 
@@ -13,18 +14,7 @@ const DOMINANCE_WIN_RATIO := 0.75
 const MAX_TRAPS_PER_SPECIES := 2
 const POWERUP_SPAWN_INTERVAL := 9.0
 
-# Multi-tier Living Room platforms: { id, label, x1, x2, y, one_way, color }
-const PLATFORMS: Array[Dictionary] = [
-	{"id": 0, "label": "Living Room Rug", "x1": 40.0, "x2": 1240.0, "y": 650.0, "one_way": false},
-	{"id": 1, "label": "Left Sofa", "x1": 80.0, "x2": 368.0, "y": 518.0, "one_way": true},
-	{"id": 2, "label": "Coffee Table", "x1": 496.0, "x2": 784.0, "y": 532.0, "one_way": true},
-	{"id": 3, "label": "Right Armchair", "x1": 912.0, "x2": 1200.0, "y": 518.0, "one_way": true},
-	{"id": 4, "label": "Left Bookshelf", "x1": 144.0, "x2": 432.0, "y": 382.0, "one_way": true},
-	{"id": 5, "label": "Fireplace Mantle", "x1": 512.0, "x2": 768.0, "y": 366.0, "one_way": true},
-	{"id": 6, "label": "Right Sideboard", "x1": 848.0, "x2": 1136.0, "y": 382.0, "one_way": true},
-	{"id": 7, "label": "Curtain Pelmet", "x1": 360.0, "x2": 920.0, "y": 236.0, "one_way": true},
-]
-
+var current_variant: Dictionary = RoomVariantCatalog.get_variant(RoomVariantCatalog.DEFAULT_VARIANT_ID)
 var territory_grid: TerritoryGrid = null
 var human: HumanDenizen = null
 var pets: Array[PetController] = []
@@ -39,21 +29,24 @@ var humans_tripped_total: int = 0
 
 var _p1_species: int = SpeciesData.Species.DOGS
 var _p2_enabled: bool = false
-var _p2_species: int = SpeciesData.Species.DOGS  # Default 2P = co-op pair! Can also pick rival species
+var _p2_species: int = SpeciesData.Species.DOGS
 var _powerup_timer: float = 4.0
 var _hud_sync_timer: float = 0.0
+var _ambient_time: float = 0.0
 var _platforms_root: Node2D = null
 var _actors_root: Node2D = null
 var _fx_root: Node2D = null
 
 
 func _ready() -> void:
-	_build_room_geometry()
+	_ensure_containers()
+	if territory_grid.get_total_tiles() == 0:
+		load_variant(RoomVariantCatalog.DEFAULT_VARIANT_ID)
 	if pets.is_empty():
-		start_round(SpeciesData.Species.DOGS, false, SpeciesData.Species.DOGS)
+		start_round(SpeciesData.Species.DOGS, false, SpeciesData.Species.DOGS, current_variant["id"])
 
 
-func _build_room_geometry() -> void:
+func _ensure_containers() -> void:
 	if _actors_root != null:
 		return
 	_platforms_root = Node2D.new()
@@ -73,24 +66,41 @@ func _build_room_geometry() -> void:
 	_fx_root.name = "FX"
 	add_child(_fx_root)
 
-	# Build collision bodies + claimable tile strips for every Living Room platform
-	for plat in PLATFORMS:
+
+func load_variant(variant_id: String) -> Dictionary:
+	_ensure_containers()
+	current_variant = RoomVariantCatalog.get_variant(variant_id)
+
+	# Clear old static platforms & claimable tile strips
+	for child in _platforms_root.get_children():
+		child.queue_free()
+	territory_grid.clear_tiles()
+
+	# Build collision bodies + claimable tile strips from variant preset
+	var platforms: Array = current_variant["platforms"]
+	for plat in platforms:
 		var body := StaticBody2D.new()
 		body.collision_layer = 1
 		body.collision_mask = 0
 		var shape := CollisionShape2D.new()
 		var rect := RectangleShape2D.new()
-		var width: float = plat["x2"] - plat["x1"]
+		var width: float = float(plat["x2"]) - float(plat["x1"])
 		rect.size = Vector2(width, 20.0)
 		shape.shape = rect
-		shape.one_way_collision = plat["one_way"]
-		body.position = Vector2((plat["x1"] + plat["x2"]) * 0.5, plat["y"] + 10.0)
+		shape.one_way_collision = bool(plat["one_way"])
+		body.position = Vector2((float(plat["x1"]) + float(plat["x2"])) * 0.5, float(plat["y"]) + 10.0)
 		body.add_child(shape)
 		_platforms_root.add_child(body)
 
-		territory_grid.add_platform_strip(plat["x1"], plat["x2"], plat["y"], plat["id"], 48.0)
+		territory_grid.add_platform_strip(
+			float(plat["x1"]),
+			float(plat["x2"]),
+			float(plat["y"]),
+			int(plat["id"]),
+			48.0
+		)
 
-	# Ceiling cap so pets can't fly off the top of the Living Room
+	# Ceiling cap so pets can't fly off the top of the arena
 	var ceiling := StaticBody2D.new()
 	ceiling.collision_layer = 1
 	var ceil_shape := CollisionShape2D.new()
@@ -100,11 +110,39 @@ func _build_room_geometry() -> void:
 	ceiling.position = Vector2(640.0, 74.0)
 	ceiling.add_child(ceil_shape)
 	_platforms_root.add_child(ceiling)
+
 	queue_redraw()
+	return current_variant
 
 
-func start_round(p1_species: int = SpeciesData.Species.DOGS, p2_enabled: bool = false, p2_species: int = SpeciesData.Species.DOGS) -> void:
-	_build_room_geometry()
+func get_current_variant_id() -> String:
+	return String(current_variant.get("id", RoomVariantCatalog.DEFAULT_VARIANT_ID))
+
+
+func get_friction_mult() -> float:
+	return float(current_variant.get("friction_mult", 1.0))
+
+
+func get_jump_mult() -> float:
+	return float(current_variant.get("jump_mult", 1.0))
+
+
+func has_trap_stealth_bonus() -> bool:
+	return bool(current_variant.get("trap_stealth_bonus", false))
+
+
+func start_round(
+	p1_species: int = SpeciesData.Species.DOGS,
+	p2_enabled: bool = false,
+	p2_species: int = SpeciesData.Species.DOGS,
+	variant_id: String = ""
+) -> void:
+	_ensure_containers()
+	if variant_id != "" and (variant_id != get_current_variant_id() or territory_grid.get_total_tiles() == 0):
+		load_variant(variant_id)
+	elif territory_grid.get_total_tiles() == 0:
+		load_variant(RoomVariantCatalog.DEFAULT_VARIANT_ID)
+
 	_p1_species = p1_species
 	_p2_enabled = p2_enabled
 	_p2_species = p2_species
@@ -126,14 +164,8 @@ func start_round(p1_species: int = SpeciesData.Species.DOGS, p2_enabled: bool = 
 		privilege_stars[sp] = 0
 		traps_sprung_by_species[sp] = 0
 
-	# Spawn all 8 main characters (4 cooperative species pairs)
-	var spawn_points: Dictionary = {
-		SpeciesData.Species.DOGS: [Vector2(150.0, 635.0), Vector2(220.0, 505.0)],
-		SpeciesData.Species.CATS: [Vector2(1130.0, 635.0), Vector2(1060.0, 505.0)],
-		SpeciesData.Species.RABBITS: [Vector2(260.0, 368.0), Vector2(560.0, 222.0)],
-		SpeciesData.Species.GUINEA_PIGS: [Vector2(1010.0, 368.0), Vector2(720.0, 222.0)],
-	}
-
+	# Spawn all 8 main characters (4 cooperative species pairs) using variant spawn layout
+	var spawn_points: Dictionary = current_variant["spawn_points"]
 	var p1_assigned := false
 	var p2_assigned := false
 
@@ -157,7 +189,7 @@ func start_round(p1_species: int = SpeciesData.Species.DOGS, p2_enabled: bool = 
 
 	# Spawn the patrolling Human Denizen
 	human = HumanDenizen.new()
-	human.position = Vector2(640.0, 646.0)
+	human.position = current_variant.get("human_spawn", Vector2(640.0, 646.0))
 	human.privileges_awarded.connect(_on_human_privileges_awarded)
 	human.blundered_into_trap.connect(_on_human_blundered)
 	_actors_root.add_child(human)
@@ -193,6 +225,10 @@ func get_human_controlled_species() -> Array[int]:
 
 
 func _physics_process(delta: float) -> void:
+	_ambient_time += delta
+	if bool(current_variant.get("is_outdoor", false)):
+		queue_redraw()
+
 	if not round_active:
 		return
 
@@ -292,7 +328,6 @@ func perform_pet_charm(pet: PetController) -> bool:
 
 
 func plant_trap_for_pet(pet: PetController) -> SpeciesTrap:
-	# Enforce per-species trap limit so traps stay strategic and readable
 	var existing_for_species: Array[SpeciesTrap] = []
 	for t in active_traps:
 		if is_instance_valid(t) and not t.sprung and t.owner_species == pet.species:
@@ -306,7 +341,7 @@ func plant_trap_for_pet(pet: PetController) -> SpeciesTrap:
 	trap.position = pet.global_position
 	var show_to_local := get_human_controlled_species().has(pet.species)
 	_actors_root.add_child(trap)
-	trap.setup(pet.species, pet.pet_name, show_to_local)
+	trap.setup(pet.species, pet.pet_name, show_to_local, has_trap_stealth_bonus())
 	active_traps.append(trap)
 
 	if show_to_local:
@@ -315,7 +350,6 @@ func plant_trap_for_pet(pet: PetController) -> SpeciesTrap:
 
 
 func should_ai_plant_trap(pet: PetController, partner_pos: Vector2) -> bool:
-	# Cooperative AI: don't stack traps on top of partner or existing friendly traps
 	if pet.global_position.distance_to(partner_pos) < 110.0:
 		return false
 	var count := 0
@@ -326,7 +360,6 @@ func should_ai_plant_trap(pet: PetController, partner_pos: Vector2) -> bool:
 				return false
 	if count >= MAX_TRAPS_PER_SPECIES:
 		return false
-	# Prefer planting near rival territory or along the Human's path
 	if territory_grid != null:
 		for tile in territory_grid.tiles:
 			if tile.owner_species != SpeciesData.Species.NONE and tile.owner_species != pet.species:
@@ -336,7 +369,7 @@ func should_ai_plant_trap(pet: PetController, partner_pos: Vector2) -> bool:
 
 
 func on_trap_triggered_by_pet(trap: SpeciesTrap, victim: Node, wipe_radius: float, callout: String) -> void:
-	traps_sprung_by_species[trap.owner_species] = traps_sprung_by_species.get(trap.owner_species, 0) + 1
+	traps_sprung_by_species[trap.owner_species] = int(traps_sprung_by_species.get(trap.owner_species, 0)) + 1
 	if territory_grid != null:
 		territory_grid.wipe_rival_tiles(trap.global_position, trap.owner_species, wipe_radius)
 	spawn_callout(
@@ -351,20 +384,20 @@ func on_trap_triggered_by_human(trap: SpeciesTrap, _human_node: Node) -> void:
 	humans_tripped_total += 1
 	if territory_grid != null:
 		territory_grid.wipe_any_tiles(trap.global_position, 84.0)
-	# If the human tripped on the favored species' trap, revoke their surge!
 	if is_instance_valid(human) and human.favored_species == SpeciesData.Species.NONE:
 		for pet in pets:
 			if is_instance_valid(pet) and pet.species == trap.owner_species:
 				pet.clear_human_privileges()
-	# Slapstick bonus: clumsy human drops a household power-up!
 	if _count_valid_power_ups() < 3:
 		spawn_power_up_at(trap.global_position + Vector2(0.0, -28.0), randi() % 3)
 
 
 func spawn_random_power_up() -> HouseholdPowerUp:
-	var plat: Dictionary = PLATFORMS[1 + (randi() % (PLATFORMS.size() - 1))]
-	var px := randf_range(plat["x1"] + 32.0, plat["x2"] - 32.0)
-	var py: float = plat["y"] - 24.0
+	var platforms: Array = current_variant["platforms"]
+	var idx := 1 + (randi() % maxi(1, platforms.size() - 1))
+	var plat: Dictionary = platforms[mini(idx, platforms.size() - 1)]
+	var px := randf_range(float(plat["x1"]) + 32.0, float(plat["x2"]) - 32.0)
+	var py: float = float(plat["y"]) - 24.0
 	return spawn_power_up_at(Vector2(px, py), randi() % 3)
 
 
@@ -407,8 +440,7 @@ func spawn_callout(world_pos: Vector2, msg: String, bg: Color, fg: Color) -> voi
 
 
 func _on_human_privileges_awarded(species: int, _human_node: HumanDenizen) -> void:
-	privilege_stars[species] = privilege_stars.get(species, 0) + 1
-	# Cooperative species pair reward: BOTH pets in the winning species pair get the Power-Pill surge!
+	privilege_stars[species] = int(privilege_stars.get(species, 0)) + 1
 	for pet in pets:
 		if is_instance_valid(pet) and pet.species == species:
 			pet.apply_human_privileges(HumanDenizen.PRIVILEGE_DURATION)
@@ -424,7 +456,7 @@ func _on_dominance_updated(_counts: Dictionary, _total: int) -> void:
 		return
 	for sp in SpeciesData.ALL_SPECIES:
 		if territory_grid.get_species_ratio(sp) >= DOMINANCE_WIN_RATIO:
-			finish_round("TOTAL ROOM DOMINANCE!")
+			finish_round("TOTAL ZONE DOMINANCE!")
 			return
 
 
@@ -433,7 +465,6 @@ func finish_round(reason: String) -> void:
 		return
 	round_active = false
 
-	# Winner determined by territory count (+ tie-break by Human Privileges stars)
 	var winner := SpeciesData.Species.DOGS
 	var best_score := -1
 	for sp in SpeciesData.ALL_SPECIES:
@@ -449,6 +480,8 @@ func finish_round(reason: String) -> void:
 		ratios[sp] = territory_grid.get_species_ratio(sp)
 
 	var summary := {
+		"variant_id": get_current_variant_id(),
+		"full_title": String(current_variant.get("full_title", "LIVING ROOM")),
 		"winner_species": winner,
 		"winner_name": SpeciesData.get_species_name(winner),
 		"winner_pair": SpeciesData.get_species_info(winner)["pair_names"],
@@ -467,6 +500,9 @@ func _emit_hud_state() -> void:
 	for sp in SpeciesData.ALL_SPECIES:
 		ratios[sp] = territory_grid.get_species_ratio(sp) if territory_grid != null else 0.0
 	var state := {
+		"variant_id": get_current_variant_id(),
+		"full_title": String(current_variant.get("full_title", "LIVING ROOM")),
+		"modifier_label": String(current_variant.get("modifier_label", "")),
 		"time_remaining": time_remaining,
 		"ratios": ratios,
 		"privilege_stars": privilege_stars.duplicate(),
@@ -480,38 +516,121 @@ func _emit_hud_state() -> void:
 
 
 func _draw() -> void:
-	# Warm Living Room Cream wallpaper with subtle classic cartoon vertical stripes
-	draw_rect(Rect2(Vector2.ZERO, Vector2(1280.0, 720.0)), BrandPalette.LIVING_ROOM_CREAM, true)
-	for x in range(0, 1280, 64):
-		draw_rect(Rect2(Vector2(float(x), 80.0), Vector2(32.0, 570.0)), BrandPalette.WALLPAPER_STRIPE, true)
+	var is_outdoor: bool = bool(current_variant.get("is_outdoor", false))
+	var bg_col: Color = current_variant.get("bg_color", BrandPalette.LIVING_ROOM_CREAM)
+	var accent_col: Color = current_variant.get("stripe_color", BrandPalette.WALLPAPER_STRIPE)
+	var plat_col: Color = current_variant.get("platform_color", BrandPalette.FURNITURE_WOOD)
 
-	# Cozy Living Room cartoon window & framed pet painting in background
+	# Background sky or indoor wallpaper
+	draw_rect(Rect2(Vector2.ZERO, Vector2(1280.0, 720.0)), bg_col, true)
+
+	if is_outdoor:
+		_draw_outdoor_backdrop(accent_col)
+	else:
+		_draw_indoor_backdrop(accent_col)
+
+	# Side wrap-around cartoon arches (indoor doorways or outdoor garden hedge gates)
+	for arch_x in [0.0, 1252.0]:
+		var arch := Rect2(Vector2(arch_x, 540.0), Vector2(28.0, 110.0))
+		var arch_fill := Color(BrandPalette.RABBITS_GREEN, 0.35) if is_outdoor else Color(BrandPalette.INK_BLACK, 0.14)
+		draw_rect(arch, arch_fill, true)
+		draw_rect(arch, BrandPalette.INK_BLACK, false, 2.5)
+
+	# Platforms / furniture / garden props beneath claimable territory tiles
+	var platforms: Array = current_variant.get("platforms", [])
+	for plat in platforms:
+		var x1: float = float(plat["x1"])
+		var x2: float = float(plat["x2"])
+		var y: float = float(plat["y"])
+		var w := x2 - x1
+		var is_ground: bool = int(plat["id"]) == 0
+		var body_h := 54.0 if is_ground else 18.0
+		var fill := accent_col if (is_outdoor and is_ground) else plat_col
+		var furn_rect := Rect2(Vector2(x1, y + 14.0), Vector2(w, body_h))
+		draw_rect(furn_rect, fill, true)
+		draw_rect(furn_rect, BrandPalette.INK_BLACK, false, 3.0)
+
+		# Cartoon furniture legs / garden posts on elevated platforms
+		if not is_ground and y > 290.0:
+			draw_rect(Rect2(Vector2(x1 + 14.0, y + 32.0), Vector2(10.0, 16.0)), fill.darkened(0.22), true)
+			draw_rect(Rect2(Vector2(x1 + 14.0, y + 32.0), Vector2(10.0, 16.0)), BrandPalette.INK_BLACK, false, 2.0)
+			draw_rect(Rect2(Vector2(x2 - 24.0, y + 32.0), Vector2(10.0, 16.0)), fill.darkened(0.22), true)
+			draw_rect(Rect2(Vector2(x2 - 24.0, y + 32.0), Vector2(10.0, 16.0)), BrandPalette.INK_BLACK, false, 2.0)
+
+
+func _draw_indoor_backdrop(stripe_col: Color) -> void:
+	for x in range(0, 1280, 64):
+		draw_rect(Rect2(Vector2(float(x), 80.0), Vector2(32.0, 570.0)), stripe_col, true)
+
+	# Cozy Living Room cartoon window
 	var win_rect := Rect2(Vector2(540.0, 118.0), Vector2(200.0, 110.0))
 	draw_rect(win_rect, Color(BrandPalette.SKY_BLUE, 0.32), true)
 	draw_rect(win_rect, BrandPalette.INK_BLACK, false, 3.5)
 	draw_line(Vector2(640.0, 118.0), Vector2(640.0, 228.0), BrandPalette.INK_BLACK, 3.0)
 	draw_line(Vector2(540.0, 173.0), Vector2(740.0, 173.0), BrandPalette.INK_BLACK, 3.0)
 
-	# Side wrap-around cartoon doorway arches (left & right)
-	for arch_x in [0.0, 1252.0]:
-		var arch := Rect2(Vector2(arch_x, 540.0), Vector2(28.0, 110.0))
-		draw_rect(arch, Color(BrandPalette.INK_BLACK, 0.14), true)
-		draw_rect(arch, BrandPalette.INK_BLACK, false, 2.5)
+	# Variant visual flair so each human rearrangement feels instantly recognizable!
+	var vid := get_current_variant_id()
+	if vid == "living_room_party" or vid == "living_room_holiday":
+		var flag_cols: Array[Color] = [
+			BrandPalette.SLAPSTICK_RED,
+			BrandPalette.SUNSHINE_YELLOW,
+			BrandPalette.SKY_BLUE,
+			BrandPalette.RABBITS_GREEN,
+		]
+		for i in range(14):
+			var fx := 90.0 + float(i) * 82.0
+			var fy := 102.0 + sin(float(i) * 0.7) * 14.0
+			var tri := PackedVector2Array([
+				Vector2(fx - 16.0, fy),
+				Vector2(fx + 16.0, fy),
+				Vector2(fx, fy + 26.0),
+			])
+			draw_colored_polygon(tri, flag_cols[i % flag_cols.size()])
+			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), BrandPalette.INK_BLACK, 2.0)
 
-	# Living Room furniture bases beneath the claimable territory tiles
-	for plat in PLATFORMS:
-		var x1: float = plat["x1"]
-		var x2: float = plat["x2"]
-		var y: float = plat["y"]
-		var w := x2 - x1
-		var body_h := 54.0 if plat["id"] == 0 else 18.0
-		var furn_rect := Rect2(Vector2(x1, y + 14.0), Vector2(w, body_h))
-		draw_rect(furn_rect, BrandPalette.FURNITURE_WOOD, true)
-		draw_rect(furn_rect, BrandPalette.INK_BLACK, false, 3.0)
 
-		# Cartoon furniture legs on elevated pieces
-		if plat["id"] > 0 and plat["id"] < 7:
-			draw_rect(Rect2(Vector2(x1 + 14.0, y + 32.0), Vector2(10.0, 16.0)), BrandPalette.FURNITURE_WOOD.darkened(0.25), true)
-			draw_rect(Rect2(Vector2(x1 + 14.0, y + 32.0), Vector2(10.0, 16.0)), BrandPalette.INK_BLACK, false, 2.0)
-			draw_rect(Rect2(Vector2(x2 - 24.0, y + 32.0), Vector2(10.0, 16.0)), BrandPalette.FURNITURE_WOOD.darkened(0.25), true)
-			draw_rect(Rect2(Vector2(x2 - 24.0, y + 32.0), Vector2(10.0, 16.0)), BrandPalette.INK_BLACK, false, 2.0)
+func _draw_outdoor_backdrop(earth_col: Color) -> void:
+	var season: String = String(current_variant.get("season", "spring"))
+
+	# Cartoon sun (Spring / Summer / Autumn)
+	if season != "winter":
+		var sun_pos := Vector2(1090.0, 146.0)
+		var sun_r := 42.0 if season == "summer" else 34.0
+		draw_circle(sun_pos, sun_r, BrandPalette.SUNSHINE_YELLOW)
+		draw_arc(sun_pos, sun_r, 0.0, TAU, 20, BrandPalette.INK_BLACK, 3.0)
+
+	# Fluffy cartoon clouds drifting gently
+	for i in range(3):
+		var cx := fposmod(180.0 + float(i) * 380.0 + _ambient_time * 12.0, 1360.0) - 40.0
+		var cy := 132.0 + float(i % 2) * 32.0
+		draw_circle(Vector2(cx, cy), 24.0, BrandPalette.PAPER_WHITE)
+		draw_circle(Vector2(cx + 22.0, cy - 8.0), 28.0, BrandPalette.PAPER_WHITE)
+		draw_circle(Vector2(cx + 46.0, cy), 22.0, BrandPalette.PAPER_WHITE)
+
+	# Rolling backyard hill & classic suburban picket fence
+	draw_rect(Rect2(Vector2(0.0, 560.0), Vector2(1280.0, 160.0)), Color(earth_col, 0.42), true)
+	for px in range(28, 1260, 44):
+		var picket := Rect2(Vector2(float(px), 564.0), Vector2(20.0, 86.0))
+		draw_rect(picket, BrandPalette.PAPER_WHITE, true)
+		draw_rect(picket, BrandPalette.INK_BLACK, false, 2.0)
+
+	# Seasonal ambient particles (Spring blossoms, Autumn leaves, Winter snowflakes)
+	if season == "spring":
+		for i in range(8):
+			var fx := 110.0 + float(i) * 150.0
+			draw_circle(Vector2(fx, 634.0), 7.0, BrandPalette.GUINEA_PIGS_PINK if i % 2 == 0 else BrandPalette.SUNSHINE_YELLOW)
+			draw_circle(Vector2(fx, 634.0), 3.0, BrandPalette.PAPER_WHITE)
+	elif season == "autumn":
+		for i in range(14):
+			var lx := fposmod(float(i) * 97.0 + sin(_ambient_time * 1.4 + float(i)) * 34.0, 1280.0)
+			var ly := fposmod(90.0 + float(i) * 43.0 + _ambient_time * 38.0, 560.0) + 80.0
+			var leaf_col := BrandPalette.DOGS_AMBER if i % 2 == 0 else BrandPalette.SLAPSTICK_RED
+			draw_circle(Vector2(lx, ly), 5.5, leaf_col)
+			draw_arc(Vector2(lx, ly), 5.5, 0.0, TAU, 8, BrandPalette.INK_BLACK, 1.4)
+	elif season == "winter":
+		for i in range(20):
+			var sx := fposmod(float(i) * 67.0 + sin(_ambient_time * 1.2 + float(i)) * 24.0, 1280.0)
+			var sy := fposmod(80.0 + float(i) * 33.0 + _ambient_time * 42.0, 580.0) + 80.0
+			draw_circle(Vector2(sx, sy), 4.0, BrandPalette.PAPER_WHITE)
+			draw_arc(Vector2(sx, sy), 4.0, 0.0, TAU, 8, Color(BrandPalette.SKY_BLUE, 0.65), 1.2)

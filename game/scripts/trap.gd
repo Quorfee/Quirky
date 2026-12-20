@@ -12,6 +12,7 @@ var owner_pet_name: String = ""
 var armed: bool = false
 var sprung: bool = false
 var visible_to_human_players: bool = true
+var extra_stealth: bool = false
 
 var _arm_timer: float = 0.35
 var _pulse: float = 0.0
@@ -33,10 +34,11 @@ func _ready() -> void:
 	queue_redraw()
 
 
-func setup(species: int, planter_name: String, show_to_local_players: bool) -> void:
+func setup(species: int, planter_name: String, show_to_local_players: bool, p_extra_stealth: bool = false) -> void:
 	owner_species = species
 	owner_pet_name = planter_name
 	visible_to_human_players = show_to_local_players
+	extra_stealth = p_extra_stealth
 	armed = false
 	sprung = false
 	_arm_timer = 0.35
@@ -137,6 +139,10 @@ func _draw() -> void:
 		# Small cartoon warning spring/coil on top
 		draw_circle(Vector2(0.0, -12.0 + bob), 5.0, BrandPalette.SLAPSTICK_RED if armed else BrandPalette.SUNSHINE_YELLOW)
 		draw_arc(Vector2(0.0, -12.0 + bob), 5.0, 0.0, TAU, 12, BrandPalette.INK_BLACK, 2.0)
+	elif extra_stealth:
+		# Autumn Leaf Cover: buried under fallen leaves, ultra-sneaky for rivals!
+		draw_circle(Vector2(-5.0, -3.0), 4.0, Color(BrandPalette.GARDEN_AUTUMN_EARTH, 0.55))
+		draw_circle(Vector2(4.0, -2.5), 3.5, Color(BrandPalette.DOGS_AMBER, 0.45))
 	else:
 		# Hidden from rivals: only a subtle Spy-vs-Spy shimmer speck
 		var alpha := 0.16 + 0.10 * sin(_pulse)
