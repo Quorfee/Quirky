@@ -9,11 +9,13 @@ signal restart_requested()
 signal next_level_requested()
 signal preview_variant_requested(variant_id: String)
 signal toggle_touch_requested()
+signal toggle_sfx_requested()
 
 const LOGO_TEXTURE_PATH := "res://assets/branding/quirky-logo-badge.png"
 
 var _timer_label: Label = null
 var _status_label: Label = null
+var _sfx_btn: Button = null
 var _species_labels: Dictionary = {}
 var _species_bars: Dictionary = {}
 var _setup_panel: PanelContainer = null
@@ -160,10 +162,17 @@ func _build_bottom_hint_bar() -> void:
 
 	var hint := Label.new()
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.text = "P1: WASD/Arrows Move+Jump | E/F Trap | Q/G Charm Human   ||   P2: Arrows + / Trap + . Charm   ||   Goal: Cooperative species pair wins 75% zone or leads at 0:00!"
+	hint.text = "P1: WASD/Arrows Move+Jump | E/F Trap | Q/G Charm   ||   P2: Arrows + / Trap + . Charm   ||   M: Mute SFX"
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
 	hbox.add_child(hint)
+
+	_sfx_btn = Button.new()
+	_sfx_btn.text = "SFX: ON"
+	_sfx_btn.focus_mode = Control.FOCUS_NONE
+	_sfx_btn.add_theme_font_size_override("font_size", 12)
+	_sfx_btn.pressed.connect(func(): toggle_sfx_requested.emit())
+	hbox.add_child(_sfx_btn)
 
 	var touch_btn := Button.new()
 	touch_btn.text = "Touch UI"
@@ -178,6 +187,11 @@ func _build_bottom_hint_bar() -> void:
 	pets_btn.add_theme_font_size_override("font_size", 12)
 	pets_btn.pressed.connect(show_setup_overlay)
 	hbox.add_child(pets_btn)
+
+
+func set_sfx_muted(is_muted: bool) -> void:
+	if _sfx_btn != null:
+		_sfx_btn.text = "SFX: MUTE" if is_muted else "SFX: ON"
 
 
 func _build_setup_overlay() -> void:
@@ -224,21 +238,21 @@ func _build_setup_overlay() -> void:
 	subtitle.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	title_box.add_child(subtitle)
 
-	# Core Zone picker (Indoor Living Room vs Outdoor Garden Lawn)
+	# Core Zone picker (4 Core Zones x 4 Variants = 16 playable levels)
 	var zone_lbl := Label.new()
-	zone_lbl.text = "1. Pick Core Zone & Variant (8 playable levels — 2 core zones x 4):"
+	zone_lbl.text = "1. Pick Core Zone & Variant (16 playable levels — 4 core zones x 4):"
 	zone_lbl.add_theme_font_size_override("font_size", 15)
 	zone_lbl.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(zone_lbl)
 
 	var zone_row := HBoxContainer.new()
-	zone_row.add_theme_constant_override("separation", 10)
+	zone_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(zone_row)
 	for z in RoomVariantCatalog.get_zones():
 		var zid: String = z["zone_id"]
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.text = "%s — %s" % [z["zone_name"], z["category"]]
+		btn.text = "%s\n(%s)" % [z["zone_name"], z["category"]]
 		btn.pressed.connect(func():
 			_selected_zone_id = zid
 			var variants := RoomVariantCatalog.get_variants_for_zone(zid)

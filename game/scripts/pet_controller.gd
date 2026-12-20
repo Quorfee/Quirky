@@ -191,6 +191,8 @@ func _physics_process(delta: float) -> void:
 				_coyote_timer = 0.0
 				_jump_buffer = 0.0
 				_squash = Vector2(0.76, 1.28)
+				if _room != null and _room.has_method("play_jump_sfx"):
+					_room.play_jump_sfx(self)
 
 		if inputs["trap"] and trap_cooldown <= 0.0 and is_on_floor():
 			if _room != null and _room.has_method("plant_trap_for_pet"):
