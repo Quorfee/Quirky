@@ -16,6 +16,7 @@ const POWERUP_SPAWN_INTERVAL := 9.0
 
 var current_variant: Dictionary = RoomVariantCatalog.get_variant(RoomVariantCatalog.DEFAULT_VARIANT_ID)
 var territory_grid: TerritoryGrid = null
+var sfx: CartoonSFX = null
 var human: HumanDenizen = null
 var pets: Array[PetController] = []
 var active_traps: Array[SpeciesTrap] = []
@@ -290,14 +291,27 @@ func _check_power_up_overlaps() -> void:
 			if not is_instance_valid(pet):
 				continue
 			if pet.global_position.distance_to(pu.global_position) <= 30.0:
-				pu.collect_by(pet, self)
+				if pu.collect_by(pet, self) and sfx != null:
+					sfx.play_power_up()
 				break
+
+
+func set_sfx(p_sfx: CartoonSFX) -> void:
+	sfx = p_sfx
+
+
+func play_jump_sfx(pet: PetController) -> void:
+	if sfx != null and pet != null and pet.player_slot > 0:
+		sfx.play_jump()
 
 
 func claim_territory_under_pet(pet: PetController, radius: float = 20.0) -> int:
 	if territory_grid == null or not round_active:
 		return 0
-	return territory_grid.claim_at_position(pet.global_position + Vector2(0.0, 6.0), pet.species, radius)
+	var claimed := territory_grid.claim_at_position(pet.global_position + Vector2(0.0, 6.0), pet.species, radius)
+	if claimed > 0 and sfx != null and pet.player_slot > 0:
+		sfx.play_claim()
+	return claimed
 
 
 func claim_territory_burst(world_pos: Vector2, species: int, radius: float = 140.0) -> int:
@@ -322,6 +336,8 @@ func perform_pet_charm(pet: PetController) -> bool:
 	if dist <= 135.0:
 		var awarded := human.add_impression(pet.species, 36.0)
 		if not awarded:
+			if sfx != null:
+				sfx.play_charm()
 			spawn_callout(pet.global_position + Vector2(0.0, -40.0), "CUTE TRICK!", BrandPalette.SUNSHINE_YELLOW, BrandPalette.INK_BLACK)
 		return true
 	return false
@@ -345,6 +361,8 @@ func plant_trap_for_pet(pet: PetController) -> SpeciesTrap:
 	active_traps.append(trap)
 
 	if show_to_local:
+		if sfx != null:
+			sfx.play_trap_plant()
 		spawn_callout(pet.global_position + Vector2(0.0, -36.0), "TRAP HIDDEN!", SpeciesData.get_color(pet.species), BrandPalette.PAPER_WHITE)
 	return trap
 
@@ -370,6 +388,8 @@ func should_ai_plant_trap(pet: PetController, partner_pos: Vector2) -> bool:
 
 func on_trap_triggered_by_pet(trap: SpeciesTrap, victim: Node, wipe_radius: float, callout: String) -> void:
 	traps_sprung_by_species[trap.owner_species] = int(traps_sprung_by_species.get(trap.owner_species, 0)) + 1
+	if sfx != null:
+		sfx.play_trap_snap()
 	if territory_grid != null:
 		territory_grid.wipe_rival_tiles(trap.global_position, trap.owner_species, wipe_radius)
 	spawn_callout(
@@ -382,6 +402,8 @@ func on_trap_triggered_by_pet(trap: SpeciesTrap, victim: Node, wipe_radius: floa
 
 func on_trap_triggered_by_human(trap: SpeciesTrap, _human_node: Node) -> void:
 	humans_tripped_total += 1
+	if sfx != null:
+		sfx.play_human_blunder()
 	if territory_grid != null:
 		territory_grid.wipe_any_tiles(trap.global_position, 84.0)
 	if is_instance_valid(human) and human.favored_species == SpeciesData.Species.NONE:
@@ -441,6 +463,8 @@ func spawn_callout(world_pos: Vector2, msg: String, bg: Color, fg: Color) -> voi
 
 func _on_human_privileges_awarded(species: int, _human_node: HumanDenizen) -> void:
 	privilege_stars[species] = int(privilege_stars.get(species, 0)) + 1
+	if sfx != null:
+		sfx.play_privileges()
 	for pet in pets:
 		if is_instance_valid(pet) and pet.species == species:
 			pet.apply_human_privileges(HumanDenizen.PRIVILEGE_DURATION)
@@ -464,6 +488,8 @@ func finish_round(reason: String) -> void:
 	if not round_active:
 		return
 	round_active = false
+	if sfx != null:
+		sfx.play_victory()
 
 	var winner := SpeciesData.Species.DOGS
 	var best_score := -1
@@ -517,6 +543,7 @@ func _emit_hud_state() -> void:
 
 func _draw() -> void:
 	var is_outdoor: bool = bool(current_variant.get("is_outdoor", false))
+	var zone_id: String = String(current_variant.get("zone_id", RoomVariantCatalog.ZONE_LIVING_ROOM))
 	var bg_col: Color = current_variant.get("bg_color", BrandPalette.LIVING_ROOM_CREAM)
 	var accent_col: Color = current_variant.get("stripe_color", BrandPalette.WALLPAPER_STRIPE)
 	var plat_col: Color = current_variant.get("platform_color", BrandPalette.FURNITURE_WOOD)
@@ -524,10 +551,15 @@ func _draw() -> void:
 	# Background sky or indoor wallpaper
 	draw_rect(Rect2(Vector2.ZERO, Vector2(1280.0, 720.0)), bg_col, true)
 
-	if is_outdoor:
-		_draw_outdoor_backdrop(accent_col)
-	else:
-		_draw_indoor_backdrop(accent_col)
+	match zone_id:
+		RoomVariantCatalog.ZONE_KITCHEN:
+			_draw_kitchen_backdrop(accent_col)
+		RoomVariantCatalog.ZONE_PATIO:
+			_draw_patio_backdrop(accent_col)
+		RoomVariantCatalog.ZONE_GARDEN_LAWN:
+			_draw_outdoor_backdrop(accent_col)
+		_:
+			_draw_indoor_backdrop(accent_col)
 
 	# Side wrap-around cartoon arches (indoor doorways or outdoor garden hedge gates)
 	for arch_x in [0.0, 1252.0]:
@@ -590,9 +622,94 @@ func _draw_indoor_backdrop(stripe_col: Color) -> void:
 			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), BrandPalette.INK_BLACK, 2.0)
 
 
+func _draw_kitchen_backdrop(tile_accent: Color) -> void:
+	var is_midnight := get_current_variant_id() == "kitchen_midnight"
+
+	# Subway-tile kitchen backsplash grid
+	for y in range(100, 560, 44):
+		draw_line(Vector2(0.0, float(y)), Vector2(1280.0, float(y)), Color(tile_accent, 0.7), 2.0)
+	for x in range(0, 1280, 88):
+		draw_line(Vector2(float(x), 100.0), Vector2(float(x), 560.0), Color(tile_accent, 0.55), 2.0)
+
+	# Classic cartoon checkerboard floor wainscot strip
+	for i in range(32):
+		var col := BrandPalette.INK_BLACK if i % 2 == 0 else BrandPalette.PAPER_WHITE
+		draw_rect(Rect2(Vector2(float(i) * 40.0, 608.0), Vector2(40.0, 42.0)), Color(col, 0.22), true)
+
+	# Cartoon retro fridge silhouette on the right
+	var fridge := Rect2(Vector2(1080.0, 260.0), Vector2(120.0, 260.0))
+	draw_rect(fridge, Color(BrandPalette.PAPER_WHITE, 0.55 if not is_midnight else 0.25), true)
+	draw_rect(fridge, BrandPalette.INK_BLACK, false, 3.0)
+	draw_line(Vector2(1080.0, 355.0), Vector2(1200.0, 355.0), BrandPalette.INK_BLACK, 2.5)
+	draw_line(Vector2(1098.0, 290.0), Vector2(1098.0, 336.0), BrandPalette.INK_BLACK, 3.5)
+	draw_line(Vector2(1098.0, 380.0), Vector2(1098.0, 440.0), BrandPalette.INK_BLACK, 3.5)
+
+	# Kitchen window (sunny morning sky vs starry moonlit midnight raid!)
+	var win_rect := Rect2(Vector2(520.0, 112.0), Vector2(240.0, 118.0))
+	var sky_col := Color8(30, 36, 68) if is_midnight else Color(BrandPalette.SKY_BLUE, 0.42)
+	draw_rect(win_rect, sky_col, true)
+	if is_midnight:
+		draw_circle(Vector2(704.0, 150.0), 18.0, BrandPalette.SUNSHINE_YELLOW)
+		draw_circle(Vector2(564.0, 144.0), 3.0, BrandPalette.PAPER_WHITE)
+		draw_circle(Vector2(616.0, 134.0), 2.5, BrandPalette.PAPER_WHITE)
+		draw_circle(Vector2(656.0, 174.0), 3.0, BrandPalette.PAPER_WHITE)
+	draw_rect(win_rect, BrandPalette.INK_BLACK, false, 3.5)
+	draw_line(Vector2(640.0, 112.0), Vector2(640.0, 230.0), BrandPalette.INK_BLACK, 3.0)
+	draw_line(Vector2(520.0, 171.0), Vector2(760.0, 171.0), BrandPalette.INK_BLACK, 3.0)
+
+	# Hanging copper pots silhouette near top bar
+	for px in [250.0, 320.0, 390.0, 890.0, 960.0]:
+		draw_line(Vector2(px, 84.0), Vector2(px, 126.0), BrandPalette.INK_BLACK, 2.5)
+		draw_circle(Vector2(px, 142.0), 16.0, BrandPalette.KITCHEN_COPPER)
+		draw_arc(Vector2(px, 142.0), 16.0, 0.0, TAU, 14, BrandPalette.INK_BLACK, 2.5)
+
+
 func _draw_outdoor_backdrop(earth_col: Color) -> void:
 	var season: String = String(current_variant.get("season", "spring"))
+	_draw_seasonal_sky_and_particles(season)
 
+	# Rolling backyard hill & classic suburban picket fence
+	draw_rect(Rect2(Vector2(0.0, 560.0), Vector2(1280.0, 160.0)), Color(earth_col, 0.42), true)
+	for px in range(28, 1260, 44):
+		var picket := Rect2(Vector2(float(px), 564.0), Vector2(20.0, 86.0))
+		draw_rect(picket, BrandPalette.PAPER_WHITE, true)
+		draw_rect(picket, BrandPalette.INK_BLACK, false, 2.0)
+
+
+func _draw_patio_backdrop(stone_col: Color) -> void:
+	var season: String = String(current_variant.get("season", "spring"))
+	_draw_seasonal_sky_and_particles(season)
+
+	# Warm suburban brick patio wall & wooden deck railing
+	var wall := Rect2(Vector2(0.0, 496.0), Vector2(1280.0, 154.0))
+	draw_rect(wall, Color(BrandPalette.PATIO_BRICK, 0.34), true)
+	draw_line(Vector2(0.0, 496.0), Vector2(1280.0, 496.0), BrandPalette.INK_BLACK, 3.0)
+
+	# Deck railing posts
+	draw_rect(Rect2(Vector2(24.0, 552.0), Vector2(1232.0, 12.0)), BrandPalette.PATIO_DECK_WOOD, true)
+	draw_rect(Rect2(Vector2(24.0, 552.0), Vector2(1232.0, 12.0)), BrandPalette.INK_BLACK, false, 2.0)
+	for rx in range(56, 1240, 84):
+		var post := Rect2(Vector2(float(rx), 564.0), Vector2(16.0, 86.0))
+		draw_rect(post, BrandPalette.PATIO_DECK_WOOD, true)
+		draw_rect(post, BrandPalette.INK_BLACK, false, 2.0)
+
+	# Cozy patio string lights draped across top
+	var bulb_cols: Array[Color] = [
+		BrandPalette.SUNSHINE_YELLOW,
+		BrandPalette.PAPER_WHITE,
+		BrandPalette.DOGS_AMBER,
+	]
+	for i in range(13):
+		var bx := 110.0 + float(i) * 88.0
+		var by := 104.0 + sin(float(i) * 0.65) * 16.0
+		draw_circle(Vector2(bx, by), 6.5, bulb_cols[i % bulb_cols.size()])
+		draw_arc(Vector2(bx, by), 6.5, 0.0, TAU, 10, BrandPalette.INK_BLACK, 1.8)
+
+	# Subtle flagstone trim at patio base
+	draw_rect(Rect2(Vector2(0.0, 636.0), Vector2(1280.0, 14.0)), Color(stone_col, 0.5), true)
+
+
+func _draw_seasonal_sky_and_particles(season: String) -> void:
 	# Cartoon sun (Spring / Summer / Autumn)
 	if season != "winter":
 		var sun_pos := Vector2(1090.0, 146.0)
@@ -607,13 +724,6 @@ func _draw_outdoor_backdrop(earth_col: Color) -> void:
 		draw_circle(Vector2(cx, cy), 24.0, BrandPalette.PAPER_WHITE)
 		draw_circle(Vector2(cx + 22.0, cy - 8.0), 28.0, BrandPalette.PAPER_WHITE)
 		draw_circle(Vector2(cx + 46.0, cy), 22.0, BrandPalette.PAPER_WHITE)
-
-	# Rolling backyard hill & classic suburban picket fence
-	draw_rect(Rect2(Vector2(0.0, 560.0), Vector2(1280.0, 160.0)), Color(earth_col, 0.42), true)
-	for px in range(28, 1260, 44):
-		var picket := Rect2(Vector2(float(px), 564.0), Vector2(20.0, 86.0))
-		draw_rect(picket, BrandPalette.PAPER_WHITE, true)
-		draw_rect(picket, BrandPalette.INK_BLACK, false, 2.0)
 
 	# Seasonal ambient particles (Spring blossoms, Autumn leaves, Winter snowflakes)
 	if season == "spring":

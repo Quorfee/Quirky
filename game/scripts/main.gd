@@ -1,9 +1,10 @@
 class_name Main
 extends Node
-## Root orchestrator connecting LivingRoom (reusable arena), GameHUD, and Android TouchControls.
+## Root orchestrator connecting LivingRoom (reusable arena), GameHUD, CartoonSFX, and Android TouchControls.
 
 @onready var living_room: LivingRoom = $LivingRoom
 @onready var hud: GameHUD = $GameHUD
+@onready var sfx: CartoonSFX = $CartoonSFX
 @onready var touch_controls: TouchControls = $TouchLayer/TouchControls
 
 var _last_p1_species: int = SpeciesData.Species.DOGS
@@ -13,6 +14,7 @@ var _current_variant_id: String = RoomVariantCatalog.DEFAULT_VARIANT_ID
 
 
 func _ready() -> void:
+	living_room.set_sfx(sfx)
 	living_room.hud_state_changed.connect(hud.update_state)
 	living_room.round_finished.connect(_on_round_finished)
 	hud.start_match_requested.connect(_on_start_match_requested)
@@ -20,6 +22,7 @@ func _ready() -> void:
 	hud.next_level_requested.connect(_on_next_level_requested)
 	hud.preview_variant_requested.connect(_on_preview_variant_requested)
 	hud.toggle_touch_requested.connect(_on_toggle_touch_requested)
+	hud.toggle_sfx_requested.connect(_on_toggle_sfx_requested)
 	touch_controls.virtual_input_updated.connect(_on_virtual_input_updated)
 
 	# Pause room simulation while the initial level/pet-pair selector is shown
@@ -31,6 +34,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_T:
 			_on_toggle_touch_requested()
+		elif event.keycode == KEY_M:
+			_on_toggle_sfx_requested()
 		elif event.keycode == KEY_R and not living_room.round_active:
 			_on_restart_requested()
 
@@ -70,6 +75,11 @@ func _on_round_finished(summary: Dictionary) -> void:
 
 func _on_toggle_touch_requested() -> void:
 	touch_controls.visible = not touch_controls.visible
+
+
+func _on_toggle_sfx_requested() -> void:
+	var muted := sfx.toggle_muted()
+	hud.set_sfx_muted(muted)
 
 
 func _on_virtual_input_updated(move_x: float, jump: bool, drop: bool, trap: bool, charm: bool) -> void:
