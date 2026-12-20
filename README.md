@@ -32,7 +32,7 @@ Your **species pair works together cooperatively** to defeat the other three spe
 ## How to Open & Run
 1. Install **Godot 4** (4.4+ Standard / GDScript build).
 2. Open Godot 4 and import `game/project.godot`.
-3. Press **F5** (Play Project) to pick any of the **16 playable levels** (Living Room × 4, Kitchen × 4, Garden Lawn × 4, Patio × 4) and your species pair, then click **START LEVEL BATTLE!**.
+3. Press **F5** (Play Project) to pick any of the **32 playable levels** (4 indoor rooms × 4 human rearrangements + 4 outdoor garden zones × 4 seasons) and your species pair, track your progress on the **Dominance Map**, and click **START LEVEL BATTLE!**.
 4. **Controls:**
    - **Player 1 (Keyboard / Gamepad 1):** `WASD` (or `Arrow Keys` in 1P mode) to move/jump/drop, `E` / `F` / `Shift` to hide a species trap, `Q` / `G` to charm the Human Denizen (Gamepad: `A` Jump, `X` Trap, `B` Charm).
    - **Player 2 (Local 2P Mode / Gamepad 2):** `Arrow Keys` to move/jump/drop, `/` or `Ctrl` to hide a trap, `.` or `Enter` to charm.

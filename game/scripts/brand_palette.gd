@@ -46,3 +46,11 @@ const KITCHEN_COPPER := Color8(214, 134, 72)
 const PATIO_BRICK := Color8(198, 114, 92)
 const PATIO_DECK_WOOD := Color8(186, 132, 84)
 const PATIO_STONE := Color8(188, 184, 176)
+
+# Derived Bedroom, Attic/Laundry, Vegetable Patch & Garden Shed tints
+const BEDROOM_SOFT_CREAM := Color8(255, 240, 232)
+const BEDROOM_QUILT_BLUE := Color8(122, 168, 214)
+const ATTIC_WARM_TIMBER := Color8(186, 144, 98)
+const ATTIC_WALL := Color8(242, 232, 214)
+const VEG_SOIL_BROWN := Color8(132, 92, 62)
+const SHED_CLAPBOARD := Color8(164, 122, 82)

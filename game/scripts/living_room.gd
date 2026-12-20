@@ -554,8 +554,16 @@ func _draw() -> void:
 	match zone_id:
 		RoomVariantCatalog.ZONE_KITCHEN:
 			_draw_kitchen_backdrop(accent_col)
+		RoomVariantCatalog.ZONE_BEDROOM:
+			_draw_bedroom_backdrop(accent_col)
+		RoomVariantCatalog.ZONE_ATTIC_LAUNDRY:
+			_draw_attic_backdrop(accent_col)
 		RoomVariantCatalog.ZONE_PATIO:
 			_draw_patio_backdrop(accent_col)
+		RoomVariantCatalog.ZONE_VEG_PATCH:
+			_draw_veg_patch_backdrop(accent_col)
+		RoomVariantCatalog.ZONE_GARDEN_SHED:
+			_draw_garden_shed_backdrop(accent_col)
 		RoomVariantCatalog.ZONE_GARDEN_LAWN:
 			_draw_outdoor_backdrop(accent_col)
 		_:
@@ -744,3 +752,112 @@ func _draw_seasonal_sky_and_particles(season: String) -> void:
 			var sy := fposmod(80.0 + float(i) * 33.0 + _ambient_time * 42.0, 580.0) + 80.0
 			draw_circle(Vector2(sx, sy), 4.0, BrandPalette.PAPER_WHITE)
 			draw_arc(Vector2(sx, sy), 4.0, 0.0, TAU, 8, Color(BrandPalette.SKY_BLUE, 0.65), 1.2)
+
+
+func _draw_bedroom_backdrop(stripe_col: Color) -> void:
+	for x in range(0, 1280, 72):
+		draw_rect(Rect2(Vector2(float(x), 80.0), Vector2(36.0, 570.0)), stripe_col, true)
+
+	# Cozy headboard & quilt silhouette in background
+	var headboard := Rect2(Vector2(450.0, 420.0), Vector2(380.0, 140.0))
+	draw_rect(headboard, Color(BrandPalette.BEDROOM_QUILT_BLUE, 0.35), true)
+	draw_rect(headboard, BrandPalette.INK_BLACK, false, 3.0)
+
+	# Bedroom window with cartoon curtains
+	var win_rect := Rect2(Vector2(540.0, 114.0), Vector2(200.0, 112.0))
+	draw_rect(win_rect, Color(BrandPalette.SKY_BLUE, 0.32), true)
+	draw_rect(win_rect, BrandPalette.INK_BLACK, false, 3.5)
+	draw_line(Vector2(640.0, 114.0), Vector2(640.0, 226.0), BrandPalette.INK_BLACK, 2.5)
+	draw_line(Vector2(540.0, 170.0), Vector2(740.0, 170.0), BrandPalette.INK_BLACK, 2.5)
+
+	# Side cartoon curtains
+	draw_rect(Rect2(Vector2(506.0, 110.0), Vector2(34.0, 130.0)), Color(BrandPalette.GUINEA_PIGS_PINK, 0.48), true)
+	draw_rect(Rect2(Vector2(506.0, 110.0), Vector2(34.0, 130.0)), BrandPalette.INK_BLACK, false, 2.5)
+	draw_rect(Rect2(Vector2(740.0, 110.0), Vector2(34.0, 130.0)), Color(BrandPalette.GUINEA_PIGS_PINK, 0.48), true)
+	draw_rect(Rect2(Vector2(740.0, 110.0), Vector2(34.0, 130.0)), BrandPalette.INK_BLACK, false, 2.5)
+
+
+func _draw_attic_backdrop(beam_accent: Color) -> void:
+	# Sloped attic timber rafters
+	draw_line(Vector2(0.0, 210.0), Vector2(640.0, 82.0), BrandPalette.ATTIC_WARM_TIMBER, 14.0)
+	draw_line(Vector2(1280.0, 210.0), Vector2(640.0, 82.0), BrandPalette.ATTIC_WARM_TIMBER, 14.0)
+	draw_line(Vector2(0.0, 210.0), Vector2(640.0, 82.0), BrandPalette.INK_BLACK, 3.0)
+	draw_line(Vector2(1280.0, 210.0), Vector2(640.0, 82.0), BrandPalette.INK_BLACK, 3.0)
+
+	# Vertical wood paneling lines
+	for x in range(60, 1260, 90):
+		draw_line(Vector2(float(x), 180.0), Vector2(float(x), 650.0), Color(beam_accent, 0.7), 2.0)
+
+	# Round attic gable window
+	var gable_pos := Vector2(640.0, 166.0)
+	draw_circle(gable_pos, 46.0, Color(BrandPalette.SKY_BLUE, 0.35))
+	draw_arc(gable_pos, 46.0, 0.0, TAU, 24, BrandPalette.INK_BLACK, 3.5)
+	draw_line(gable_pos + Vector2(-46.0, 0.0), gable_pos + Vector2(46.0, 0.0), BrandPalette.INK_BLACK, 2.5)
+	draw_line(gable_pos + Vector2(0.0, -46.0), gable_pos + Vector2(0.0, 46.0), BrandPalette.INK_BLACK, 2.5)
+
+	# Laundry clothesline with cartoon socks & shirts
+	draw_line(Vector2(110.0, 224.0), Vector2(1170.0, 224.0), BrandPalette.INK_BLACK, 2.0)
+	var cloth_cols: Array[Color] = [
+		BrandPalette.SUNSHINE_YELLOW,
+		BrandPalette.SKY_BLUE,
+		BrandPalette.SLAPSTICK_RED,
+		BrandPalette.RABBITS_GREEN,
+	]
+	for i in range(6):
+		var cx := 190.0 + float(i) * 180.0
+		var shirt := Rect2(Vector2(cx - 14.0, 224.0), Vector2(28.0, 30.0))
+		draw_rect(shirt, Color(cloth_cols[i % cloth_cols.size()], 0.65), true)
+		draw_rect(shirt, BrandPalette.INK_BLACK, false, 2.0)
+
+
+func _draw_veg_patch_backdrop(soil_col: Color) -> void:
+	var season: String = String(current_variant.get("season", "spring"))
+	_draw_seasonal_sky_and_particles(season)
+
+	# Rich vegetable garden soil beds & rustic fence rail
+	draw_rect(Rect2(Vector2(0.0, 560.0), Vector2(1280.0, 160.0)), Color(soil_col, 0.45), true)
+	draw_rect(Rect2(Vector2(0.0, 540.0), Vector2(1280.0, 14.0)), BrandPalette.GARDEN_FENCE_WOOD, true)
+	draw_rect(Rect2(Vector2(0.0, 540.0), Vector2(1280.0, 14.0)), BrandPalette.INK_BLACK, false, 2.0)
+
+	# Friendly cartoon scarecrow silhouette in center background
+	draw_line(Vector2(640.0, 410.0), Vector2(640.0, 560.0), BrandPalette.INK_BLACK, 5.0)
+	draw_line(Vector2(586.0, 456.0), Vector2(694.0, 456.0), BrandPalette.INK_BLACK, 5.0)
+	draw_circle(Vector2(640.0, 424.0), 16.0, BrandPalette.SUNSHINE_YELLOW)
+	draw_arc(Vector2(640.0, 424.0), 16.0, 0.0, TAU, 14, BrandPalette.INK_BLACK, 2.5)
+	var hat := PackedVector2Array([Vector2(620.0, 414.0), Vector2(660.0, 414.0), Vector2(640.0, 388.0)])
+	draw_colored_polygon(hat, BrandPalette.DOGS_AMBER)
+	draw_polyline(PackedVector2Array([hat[0], hat[1], hat[2], hat[0]]), BrandPalette.INK_BLACK, 2.0)
+
+	# Seasonal veggies peeking from soil (carrots / tomatoes / pumpkins)
+	var veg_col := BrandPalette.DOGS_AMBER if season != "summer" else BrandPalette.SLAPSTICK_RED
+	if season != "winter":
+		for i in range(9):
+			var vx := 100.0 + float(i) * 135.0
+			draw_circle(Vector2(vx, 636.0), 11.0, veg_col)
+			draw_arc(Vector2(vx, 636.0), 11.0, 0.0, TAU, 12, BrandPalette.INK_BLACK, 2.0)
+
+
+func _draw_garden_shed_backdrop(ground_col: Color) -> void:
+	var season: String = String(current_variant.get("season", "spring"))
+	_draw_seasonal_sky_and_particles(season)
+
+	# Garden Shed clapboard facade in the center-back
+	var shed_body := Rect2(Vector2(290.0, 310.0), Vector2(700.0, 340.0))
+	draw_rect(shed_body, Color(BrandPalette.SHED_CLAPBOARD, 0.42), true)
+	draw_rect(shed_body, BrandPalette.INK_BLACK, false, 3.0)
+	for sy in range(340, 640, 28):
+		draw_line(Vector2(290.0, float(sy)), Vector2(990.0, float(sy)), Color(BrandPalette.INK_BLACK, 0.2), 1.5)
+
+	# Pitched shed roof gable outline
+	var roof := PackedVector2Array([Vector2(250.0, 316.0), Vector2(640.0, 178.0), Vector2(1030.0, 316.0)])
+	draw_colored_polygon(roof, Color(BrandPalette.PATIO_BRICK, 0.42 if season != "winter" else 0.15))
+	draw_polyline(PackedVector2Array([roof[0], roof[1], roof[2], roof[0]]), BrandPalette.INK_BLACK, 3.5)
+
+	# Shed window with flower box
+	var swin := Rect2(Vector2(580.0, 360.0), Vector2(120.0, 88.0))
+	draw_rect(swin, Color(BrandPalette.SKY_BLUE, 0.35), true)
+	draw_rect(swin, BrandPalette.INK_BLACK, false, 3.0)
+	draw_line(Vector2(640.0, 360.0), Vector2(640.0, 448.0), BrandPalette.INK_BLACK, 2.0)
+
+	# Ground apron tint
+	draw_rect(Rect2(Vector2(0.0, 600.0), Vector2(1280.0, 50.0)), Color(ground_col, 0.45), true)
