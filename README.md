@@ -23,10 +23,19 @@ Your **species pair works together cooperatively** to defeat the other three spe
 - `docs/adr/` — Architecture Decision Records (`0001-engine-selection.md`).
 - `docs/ledger/` — `ideas.md`, `changes.md`, and `actions.md`.
 - `docs/issues/` — Scoped feature and task specs (`features/0001-first-playable-slice.md`).
-- `game/` — *(Created in `0001-first-playable-slice`)* Godot 4 project (`project.godot`, `scenes/`, `scripts/`, `assets/`, `tests/`).
+- `game/` — Godot 4 project (`project.godot`, `scenes/`, `scripts/`, `assets/`, `tests/`).
 
 ## How to Open & Run
-Once `0001-first-playable-slice` adds `game/project.godot`:
-1. Install **Godot 4** (Standard / GDScript build).
+1. Install **Godot 4** (4.4+ Standard / GDScript build).
 2. Open Godot 4 and import `game/project.godot`.
-3. Press **F5** (Play Project) to launch the current room slice.
+3. Press **F5** (Play Project) to launch **The Living Room** slice.
+4. **Controls:**
+   - **Player 1 (Keyboard / Gamepad 1):** `WASD` (or `Arrow Keys` in 1P mode) to move/jump/drop, `E` / `F` / `Shift` to hide a species trap, `Q` / `G` to charm the Human Denizen (Gamepad: `A` Jump, `X` Trap, `B` Charm).
+   - **Player 2 (Local 2P Mode / Gamepad 2):** `Arrow Keys` to move/jump/drop, `/` or `Ctrl` to hide a trap, `.` or `Enter` to charm.
+   - **Android Touch Controls:** Shown automatically on touchscreens, or press `T` / click **Touch UI** to test on desktop.
+
+## Running Headless Smoke Tests
+```bash
+godot --headless --path game --import --quit
+godot --headless --path game --script res://tests/smoke_test.gd
+```

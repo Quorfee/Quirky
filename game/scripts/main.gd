@@ -1,0 +1,61 @@
+class_name Main
+extends Node
+## Root orchestrator connecting LivingRoom, GameHUD, and Android TouchControls.
+
+@onready var living_room: LivingRoom = $LivingRoom
+@onready var hud: GameHUD = $GameHUD
+@onready var touch_controls: TouchControls = $TouchLayer/TouchControls
+
+var _last_p1_species: int = SpeciesData.Species.DOGS
+var _last_p2_enabled: bool = false
+var _last_p2_species: int = SpeciesData.Species.DOGS
+
+
+func _ready() -> void:
+	living_room.hud_state_changed.connect(hud.update_state)
+	living_room.round_finished.connect(_on_round_finished)
+	hud.start_match_requested.connect(_on_start_match_requested)
+	hud.restart_requested.connect(_on_restart_requested)
+	hud.toggle_touch_requested.connect(_on_toggle_touch_requested)
+	touch_controls.virtual_input_updated.connect(_on_virtual_input_updated)
+
+	# Pause room simulation while the initial pet-pair selector is shown
+	living_room.round_active = false
+	living_room.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_T:
+			_on_toggle_touch_requested()
+		elif event.keycode == KEY_R and not living_room.round_active:
+			_on_restart_requested()
+
+
+func _on_start_match_requested(p1_species: int, p2_enabled: bool, p2_species: int) -> void:
+	_last_p1_species = p1_species
+	_last_p2_enabled = p2_enabled
+	_last_p2_species = p2_species
+	living_room.process_mode = Node.PROCESS_MODE_INHERIT
+	living_room.start_round(p1_species, p2_enabled, p2_species)
+	hud.hide_overlays()
+
+
+func _on_restart_requested() -> void:
+	living_room.process_mode = Node.PROCESS_MODE_INHERIT
+	living_room.start_round(_last_p1_species, _last_p2_enabled, _last_p2_species)
+	hud.hide_overlays()
+
+
+func _on_round_finished(summary: Dictionary) -> void:
+	hud.show_victory(summary)
+
+
+func _on_toggle_touch_requested() -> void:
+	touch_controls.visible = not touch_controls.visible
+
+
+func _on_virtual_input_updated(move_x: float, jump: bool, drop: bool, trap: bool, charm: bool) -> void:
+	var p1 := living_room.get_player_one()
+	if p1 != null:
+		p1.set_virtual_input(move_x, jump, drop, trap, charm)
