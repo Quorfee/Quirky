@@ -10,4 +10,5 @@ Concrete, assignable actions that drive the PR-centric cycle.
 | ACT-004 | Todo | Architect's Assistant | Draft species trap matrix & Human Denizen "Impressed" / trap-blunder state machine spec | `IDEA-003`, `IDEA-005` |
 | ACT-005 | Done | Human Owner | Review `branding/BRAND.md` starter RGB palette, confirm working title (*Quirky*), and approve bootstrap PR (#1 merged) | - |
 | ACT-006 | Done | Lead Developer | Document cooperative species-pair aim, human privileges, and total house & garden dominance in `AGENTS.md`, `README.md`, `FEAT-0001`, and ledgers | `docs/issues/features/0001-first-playable-slice.md` |
-| ACT-007 | Todo | Lead Developer | Playtest & tune Living Room slice, then add second indoor room (Kitchen) + outdoor Garden Lawn zone | `IDEA-002` |
+| ACT-007 | Todo | Lead Developer | Playtest & tune Living Room slice, then refactor room layouts into data-driven `RoomVariant` presets (4 Living Room rearrangements + first 4-season Garden Lawn zone) | `IDEA-002`, `docs/adr/0002-room-variants-and-seasonal-levels.md` |
+| ACT-008 | Done | Lead Developer | Record `ADR-0002` (reusable core rooms × 4 indoor rearrangements / 4 outdoor seasons = 32 levels) in `docs/adr/`, `AGENTS.md`, and ledgers | `docs/adr/0002-room-variants-and-seasonal-levels.md` |
