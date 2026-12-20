@@ -11,6 +11,8 @@ signal preview_variant_requested(variant_id: String)
 signal toggle_touch_requested()
 signal toggle_sfx_requested()
 
+const LOGO_TEXTURE_PATH := "res://assets/branding/quirky-logo-badge.png"
+
 var _timer_label: Label = null
 var _status_label: Label = null
 var _sfx_btn: Button = null
@@ -20,6 +22,7 @@ var _setup_panel: PanelContainer = null
 var _victory_panel: PanelContainer = null
 var _victory_title: Label = null
 var _victory_body: Label = null
+var _logo_rect: TextureRect = null
 
 var _selected_zone_id: String = RoomVariantCatalog.ZONE_LIVING_ROOM
 var _selected_variant_id: String = RoomVariantCatalog.DEFAULT_VARIANT_ID
@@ -42,6 +45,23 @@ func _ready() -> void:
 	_build_bottom_hint_bar()
 	_build_setup_overlay()
 	_build_victory_overlay()
+
+
+func _load_logo_texture() -> Texture2D:
+	if ResourceLoader.exists(LOGO_TEXTURE_PATH):
+		var res := ResourceLoader.load(LOGO_TEXTURE_PATH)
+		if res is Texture2D:
+			return res
+	var abs_path := ProjectSettings.globalize_path(LOGO_TEXTURE_PATH)
+	if FileAccess.file_exists(abs_path):
+		var img := Image.load_from_file(abs_path)
+		if img != null and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	return null
+
+
+func get_logo_texture() -> Texture2D:
+	return _logo_rect.texture if _logo_rect != null else null
 
 
 func _make_cartoon_box(bg: Color, border_w: int = 3, radius: int = 10) -> StyleBoxFlat:
@@ -176,29 +196,47 @@ func set_sfx_muted(is_muted: bool) -> void:
 
 func _build_setup_overlay() -> void:
 	_setup_panel = PanelContainer.new()
-	_setup_panel.position = Vector2(210.0, 82.0)
-	_setup_panel.size = Vector2(860.0, 585.0)
+	_setup_panel.position = Vector2(210.0, 80.0)
+	_setup_panel.size = Vector2(860.0, 592.0)
 	_setup_panel.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.LIVING_ROOM_CREAM, 4, 16))
 	add_child(_setup_panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
+	vbox.add_theme_constant_override("separation", 8)
 	_setup_panel.add_child(vbox)
+
+	var header := HBoxContainer.new()
+	header.alignment = BoxContainer.ALIGNMENT_CENTER
+	header.add_theme_constant_override("separation", 16)
+	vbox.add_child(header)
+
+	_logo_rect = TextureRect.new()
+	_logo_rect.texture = _load_logo_texture()
+	_logo_rect.custom_minimum_size = Vector2(88.0, 88.0)
+	_logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	header.add_child(_logo_rect)
+
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_box.add_theme_constant_override("separation", 4)
+	header.add_child(title_box)
 
 	var title := Label.new()
 	title.text = "QUIRKY — HOUSE & GARDEN DOMINANCE"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.add_theme_font_size_override("font_size", 26)
 	title.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
-	vbox.add_child(title)
+	title_box.add_child(title)
 
 	var subtitle := Label.new()
 	subtitle.text = "Cooperative species pairs battle rival species for Human Privileges across rearranged indoor rooms and 4-season outdoor garden zones!"
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	subtitle.add_theme_font_size_override("font_size", 14)
 	subtitle.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
-	vbox.add_child(subtitle)
+	title_box.add_child(subtitle)
 
 	# Core Zone picker (4 Core Zones x 4 Variants = 16 playable levels)
 	var zone_lbl := Label.new()
@@ -372,12 +410,24 @@ func _build_victory_overlay() -> void:
 	vbox.add_theme_constant_override("separation", 14)
 	_victory_panel.add_child(vbox)
 
+	var v_header := HBoxContainer.new()
+	v_header.alignment = BoxContainer.ALIGNMENT_CENTER
+	v_header.add_theme_constant_override("separation", 12)
+	vbox.add_child(v_header)
+
+	var v_logo := TextureRect.new()
+	v_logo.texture = _load_logo_texture()
+	v_logo.custom_minimum_size = Vector2(54.0, 54.0)
+	v_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	v_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	v_header.add_child(v_logo)
+
 	_victory_title = Label.new()
 	_victory_title.text = "DOGS DOMINATE THE LEVEL!"
 	_victory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_victory_title.add_theme_font_size_override("font_size", 26)
 	_victory_title.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
-	vbox.add_child(_victory_title)
+	v_header.add_child(_victory_title)
 
 	_victory_body = Label.new()
 	_victory_body.text = ""

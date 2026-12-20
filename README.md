@@ -1,5 +1,9 @@
 # Quirky
 
+<p align="center">
+  <img src="branding/assets/quirky-logo-badge-transparent.png" alt="Quirky Official Game Logo" width="220" />
+</p>
+
 A slapstick cartoon competitive platformer set across a bustling family house and garden — blending the territory-claiming platform action of **Bounty Bob Strikes Back**, the lively multi-tier arcade rooms and power-ups of **Bubble Bobble**, and the sneaky hidden-trap rivalry of **Spy vs. Spy**.
 
 ## Core Aim

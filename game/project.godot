@@ -9,7 +9,7 @@ config/name="Quirky"
 config/description="Slapstick cartoon competitive platformer where cooperative pet species pairs battle for human privileges and total house and garden dominance."
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 
 [display]
 
