@@ -8,4 +8,5 @@ Concrete, assignable actions that drive the PR-centric cycle.
 | ACT-002 | Done | Lead Developer | Seed repo docs, branding, ledgers, `FEAT-0001`, and accept `ADR-0001` on `feat/bootstrap-initial-seed` | - |
 | ACT-003 | Todo | Lead Developer | Scaffold Godot 4 project under `game/` and build the single-room vertical slice (`0001-first-playable-slice`) | `docs/issues/features/0001-first-playable-slice.md` |
 | ACT-004 | Todo | Architect's Assistant | Draft species trap matrix & Human Denizen "Impressed" / trap-blunder state machine spec | `IDEA-003`, `IDEA-005` |
-| ACT-005 | Todo | Human Owner | Review `branding/BRAND.md` starter RGB palette, confirm working title (*Quirky*), and approve bootstrap PR | - |
+| ACT-005 | Done | Human Owner | Review `branding/BRAND.md` starter RGB palette, confirm working title (*Quirky*), and approve bootstrap PR (#1 merged) | - |
+| ACT-006 | Done | Lead Developer | Document cooperative species-pair aim, human privileges, and total house & garden dominance in `AGENTS.md`, `README.md`, `FEAT-0001`, and ledgers | `docs/issues/features/0001-first-playable-slice.md` |
