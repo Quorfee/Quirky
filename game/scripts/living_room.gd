@@ -12,6 +12,7 @@ signal round_finished(summary: Dictionary)
 const ROUND_DURATION_SEC := 90.0
 const DOMINANCE_WIN_RATIO := 0.75
 const MAX_TRAPS_PER_SPECIES := 2
+const MAX_SOAP_PUDDLES_PER_SPECIES := 3
 const POWERUP_SPAWN_INTERVAL := 9.0
 
 var current_variant: Dictionary = RoomVariantCatalog.get_variant(RoomVariantCatalog.DEFAULT_VARIANT_ID)
@@ -21,6 +22,7 @@ var human: HumanDenizen = null
 var pets: Array[PetController] = []
 var active_traps: Array[SpeciesTrap] = []
 var active_hayballs: Array[RollingHayBall] = []
+var active_soap_puddles: Array[SoapPuddle] = []
 var active_power_ups: Array[HouseholdPowerUp] = []
 
 var round_active: bool = false
@@ -157,6 +159,7 @@ func start_round(
 	pets.clear()
 	active_traps.clear()
 	active_hayballs.clear()
+	active_soap_puddles.clear()
 	active_power_ups.clear()
 
 	territory_grid.reset_ownership()
@@ -243,6 +246,7 @@ func _physics_process(delta: float) -> void:
 			spawn_random_power_up()
 
 	_check_trap_overlaps()
+	_check_soap_puddle_overlaps()
 	_check_power_up_overlaps()
 
 	_hud_sync_timer += delta
@@ -281,6 +285,29 @@ func _check_trap_overlaps() -> void:
 					break
 
 
+func _check_soap_puddle_overlaps() -> void:
+	var valid_puddles: Array[SoapPuddle] = []
+	for puddle in active_soap_puddles:
+		if is_instance_valid(puddle) and not puddle.consumed:
+			valid_puddles.append(puddle)
+	active_soap_puddles = valid_puddles
+
+	for puddle in active_soap_puddles:
+		if puddle.consumed:
+			continue
+		if is_instance_valid(human) and puddle.can_slip_human(human):
+			if human.global_position.distance_to(puddle.global_position) <= 36.0:
+				puddle.trigger_on_human(human, self)
+				continue
+		for pet in pets:
+			if not is_instance_valid(pet):
+				continue
+			if pet.global_position.distance_to(puddle.global_position) <= 32.0:
+				puddle.trigger_on_pet(pet, self)
+				if puddle.consumed:
+					break
+
+
 func _check_power_up_overlaps() -> void:
 	var valid_pickups: Array[HouseholdPowerUp] = []
 	for pu in active_power_ups:
@@ -293,8 +320,17 @@ func _check_power_up_overlaps() -> void:
 			if not is_instance_valid(pet):
 				continue
 			if pet.global_position.distance_to(pu.global_position) <= 30.0:
+				var pu_kind := pu.kind
 				if pu.collect_by(pet, self) and sfx != null:
-					sfx.play_power_up()
+					match pu_kind:
+						HouseholdPowerUp.Kind.RUBBER_DUCKY:
+							sfx.play_ducky_squeak()
+						HouseholdPowerUp.Kind.CATNIP_FRENZY:
+							sfx.play_frenzy_jingle()
+						HouseholdPowerUp.Kind.DISH_SOAP:
+							sfx.play_soap_slip()
+						_:
+							sfx.play_power_up()
 				break
 
 
@@ -399,6 +435,56 @@ func on_hayball_bowled_human(_hayball: RollingHayBall, human_node: Node) -> void
 	_emit_hud_state()
 
 
+func spawn_soap_puddle(world_pos: Vector2, owner_species: int) -> SoapPuddle:
+	var existing_for_species: Array[SoapPuddle] = []
+	for p in active_soap_puddles:
+		if is_instance_valid(p) and not p.consumed and p.owner_species == owner_species:
+			existing_for_species.append(p)
+	if existing_for_species.size() >= MAX_SOAP_PUDDLES_PER_SPECIES:
+		var oldest := existing_for_species[0]
+		active_soap_puddles.erase(oldest)
+		oldest.consumed = true
+		oldest.queue_free()
+
+	var puddle := SoapPuddle.new()
+	puddle.position = world_pos
+	_actors_root.add_child(puddle)
+	puddle.setup(owner_species)
+	active_soap_puddles.append(puddle)
+	return puddle
+
+
+func on_soap_puddle_slipped_human(_puddle: SoapPuddle, human_node: Node) -> void:
+	humans_tripped_total += 1
+	if sfx != null:
+		sfx.play_soap_slip()
+	if is_instance_valid(human_node):
+		spawn_slapstick_burst(human_node.global_position + Vector2(0.0, -24.0), SlapstickBurst.Kind.SOAP_BUBBLES, BrandPalette.SKY_BLUE)
+	_emit_hud_state()
+
+
+func activate_pair_frenzy(species: int, duration: float = 6.0) -> int:
+	var buffed := 0
+	for pet in pets:
+		if is_instance_valid(pet) and pet.species == species:
+			pet.apply_pair_frenzy(duration)
+			spawn_slapstick_burst(pet.global_position + Vector2(0.0, -20.0), SlapstickBurst.Kind.COMIC_STARS, SpeciesData.get_color(species))
+			buffed += 1
+	if sfx != null:
+		sfx.play_frenzy_jingle()
+	return buffed
+
+
+func play_ducky_squeak_sfx() -> void:
+	if sfx != null:
+		sfx.play_ducky_squeak()
+
+
+func play_soap_slip_sfx() -> void:
+	if sfx != null:
+		sfx.play_soap_slip()
+
+
 func should_ai_plant_trap(pet: PetController, partner_pos: Vector2) -> bool:
 	if pet.global_position.distance_to(partner_pos) < 110.0:
 		return false
@@ -465,7 +551,7 @@ func on_trap_triggered_by_human(trap: SpeciesTrap, _human_node: Node) -> void:
 			if is_instance_valid(pet) and pet.species == trap.owner_species:
 				pet.clear_human_privileges()
 	if _count_valid_power_ups() < 3:
-		spawn_power_up_at(trap.global_position + Vector2(0.0, -28.0), randi() % 3)
+		spawn_power_up_at(trap.global_position + Vector2(0.0, -28.0), randi() % HouseholdPowerUp.KIND_COUNT)
 
 
 func spawn_random_power_up() -> HouseholdPowerUp:
@@ -474,7 +560,7 @@ func spawn_random_power_up() -> HouseholdPowerUp:
 	var plat: Dictionary = platforms[mini(idx, platforms.size() - 1)]
 	var px := randf_range(float(plat["x1"]) + 32.0, float(plat["x2"]) - 32.0)
 	var py: float = float(plat["y"]) - 24.0
-	return spawn_power_up_at(Vector2(px, py), randi() % 3)
+	return spawn_power_up_at(Vector2(px, py), randi() % HouseholdPowerUp.KIND_COUNT)
 
 
 func spawn_power_up_at(world_pos: Vector2, kind: int) -> HouseholdPowerUp:

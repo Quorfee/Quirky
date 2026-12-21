@@ -10,6 +10,7 @@ enum Kind {
 	HEARTS = 2,
 	YARN_BURST = 3,
 	SPRING_COIL = 4,
+	SOAP_BUBBLES = 5,
 }
 
 var kind: int = Kind.COMIC_STARS
@@ -41,6 +42,8 @@ func setup(p_kind: int, p_color: Color = BrandPalette.SUNSHINE_YELLOW, p_lifetim
 			vel = Vector2(randf_range(-55.0, 55.0), randf_range(-125.0, -65.0))
 		elif kind == Kind.SPRING_COIL:
 			vel = Vector2(randf_range(-90.0, 90.0), randf_range(-240.0, -120.0))
+		elif kind == Kind.SOAP_BUBBLES:
+			vel = Vector2(randf_range(-95.0, 95.0), randf_range(-135.0, -55.0))
 		_particles.append({
 			"pos": Vector2.ZERO,
 			"vel": vel,
@@ -52,7 +55,7 @@ func setup(p_kind: int, p_color: Color = BrandPalette.SUNSHINE_YELLOW, p_lifetim
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	var grav := 280.0 if kind != Kind.HEARTS else -35.0
+	var grav := 280.0 if (kind != Kind.HEARTS and kind != Kind.SOAP_BUBBLES) else -45.0
 	if kind == Kind.DUST_PUFF:
 		grav = 40.0
 	for p in _particles:
@@ -103,6 +106,10 @@ func _draw() -> void:
 				draw_circle(pos, r, Color(BrandPalette.CATS_PURPLE, alpha))
 				draw_arc(pos, r, 0.0, TAU, 10, Color(BrandPalette.INK_BLACK, alpha), 2.0)
 				draw_line(pos + Vector2(-r, 0.0), pos + Vector2(r, 0.0), Color(BrandPalette.PAPER_WHITE, alpha * 0.7), 1.5)
+			Kind.SOAP_BUBBLES:
+				draw_circle(pos, r, Color(primary_color, alpha * 0.42))
+				draw_arc(pos, r, 0.0, TAU, 12, Color(BrandPalette.INK_BLACK, alpha * 0.85), 1.8)
+				draw_circle(pos + Vector2(-r * 0.3, -r * 0.3), r * 0.28, Color(BrandPalette.PAPER_WHITE, alpha * 0.95))
 			_:
 				# Crisp cartoon star / impact burst dot
 				draw_circle(pos, r, Color(primary_color, alpha))

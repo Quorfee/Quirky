@@ -109,6 +109,13 @@ func trigger_on_pet(pet: Node, room: Node) -> bool:
 		return false
 	sprung = true
 	_sprung_timer = 0.45
+
+	# Rubber Ducky Shield absorbs & defuses the rival trap harmlessly with a cartoon squeak!
+	if pet.has_method("try_block_with_ducky_shield") and pet.try_block_with_ducky_shield(global_position, room):
+		trap_sprung.emit(self, pet, false)
+		queue_redraw()
+		return true
+
 	var info := SpeciesData.get_species_info(owner_species)
 	var stun_dur: float = float(info["trap_stun_duration"])
 	var wipe_radius: float = float(info["trap_wipe_radius"])
