@@ -59,6 +59,8 @@ func check_hit_pet(pet: Node, room: Node) -> bool:
 		return false
 
 	_hit_pets.append(pet)
+	if pet.has_method("try_block_with_ducky_shield") and pet.try_block_with_ducky_shield(global_position, room):
+		return false
 	rivals_bowled += 1
 	if pet.has_method("apply_trap_stun"):
 		pet.apply_trap_stun(1.4, global_position)

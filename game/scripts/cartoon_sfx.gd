@@ -54,6 +54,12 @@ func _build_cartoon_clips() -> void:
 	_streams["power_up"] = _make_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.06, 0.38, "triangle")
 	# Golden Human Privileges Power-Pill fanfare
 	_streams["privileges"] = _make_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.085, 0.45, "triangle")
+	# Spilled Dish-Soap slippery slide-whistle zip!
+	_streams["soap_slip"] = _make_wobble(960.0, 290.0, 18.0, 0.24, 0.40)
+	# Rubber Ducky Shield cartoon double-squeak!
+	_streams["ducky_squeak"] = _make_arpeggio([1320.0, 1680.0, 1420.0, 1820.0], 0.045, 0.36, "sine")
+	# Cooperative Catnip / Treat Frenzy upbeat riff!
+	_streams["frenzy_jingle"] = _make_arpeggio([523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5], 0.055, 0.42, "triangle")
 	# Celebratory cartoon room victory jingle
 	_streams["victory"] = _make_arpeggio([392.0, 523.25, 659.25, 783.99, 659.25, 1046.5], 0.095, 0.48, "triangle")
 
@@ -135,6 +141,18 @@ func play_power_up() -> void:
 
 func play_privileges() -> void:
 	play_cue("privileges", 0.0, 1.0)
+
+
+func play_soap_slip() -> void:
+	play_cue("soap_slip", 0.07, 0.0)
+
+
+func play_ducky_squeak() -> void:
+	play_cue("ducky_squeak", 0.06, 0.5)
+
+
+func play_frenzy_jingle() -> void:
+	play_cue("frenzy_jingle", 0.03, 0.5)
 
 
 func play_victory() -> void:

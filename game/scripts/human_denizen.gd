@@ -111,6 +111,9 @@ func trigger_trap_blunder(trap: SpeciesTrap, trap_name: String, trap_behavior: S
 		"rolling_hayball":
 			launch_vy = -380.0
 			stun_dur = 2.1
+		"soap_slip":
+			launch_vy = -310.0
+			stun_dur = 1.9
 
 	stumble_timer = maxf(stumble_timer, stun_dur)
 	velocity = Vector2(-patrol_dir * 165.0, launch_vy)
@@ -134,6 +137,8 @@ func trigger_trap_blunder(trap: SpeciesTrap, trap_name: String, trap_behavior: S
 			msg = "TANGLED IN YARN!!"
 		elif trap_behavior == "rolling_hayball":
 			msg = "WHOA! HAY-BALL!!"
+		elif trap_behavior == "soap_slip":
+			msg = "WHOA! SLIPPERY SUDS!!"
 		elif trap_name != "":
 			msg = "YIKES! %s!" % trap_name.to_upper()
 		_room.spawn_callout(

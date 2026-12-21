@@ -180,10 +180,10 @@ func _test_gameplay_and_sfx() -> void:
 	_expect(hud != null and hud.get_logo_texture() != null, "GameHUD loads official Quirky logo badge onto title screen")
 	_expect(room.sfx == sfx, "Main wires CartoonSFX directly into LivingRoom")
 
-	# Verify CartoonSFX synthesizes all 11 procedural cues & mute toggle
+	# Verify CartoonSFX synthesizes all 14 procedural cues & mute toggle
 	var clips := sfx.get_clip_names()
-	_expect(clips.size() >= 11, "CartoonSFX synthesized >= 11 procedural cartoon WAV clips (%d)" % clips.size())
-	for cue in ["jump", "claim", "trap_plant", "trap_snap", "spring_boing", "hayball_roll", "human_blunder", "charm", "power_up", "privileges", "victory"]:
+	_expect(clips.size() >= 14, "CartoonSFX synthesized >= 14 procedural cartoon WAV clips (%d)" % clips.size())
+	for cue in ["jump", "claim", "trap_plant", "trap_snap", "spring_boing", "hayball_roll", "human_blunder", "charm", "power_up", "privileges", "soap_slip", "ducky_squeak", "frenzy_jingle", "victory"]:
 		_expect(sfx.play_cue(cue), "CartoonSFX cue '%s' plays cleanly" % cue)
 	_expect(sfx.toggle_muted() == true and sfx.muted, "CartoonSFX toggle_muted mutes audio cleanly")
 	_expect(sfx.toggle_muted() == false and not sfx.muted, "CartoonSFX toggle_muted unmutes audio cleanly")
@@ -285,11 +285,50 @@ func _test_gameplay_and_sfx() -> void:
 	_expect(int(room.privilege_stars[SpeciesData.Species.DOGS]) == dog_priv_before + 1, "Impressing Human awards Human Privileges star to Dogs pair")
 	_expect(dog_pets[0].privilege_timer > 0.0 and dog_pets[1].privilege_timer > 0.0, "Human Privileges Power-Pill surge activates for BOTH Dogs in the pair")
 
-	# Verify Household Power-Up collection
+	# Verify full 6-item FEAT-0006 Household Power-Up lineup
+	_expect(HouseholdPowerUp.KIND_COUNT == 6, "HouseholdPowerUp exposes full 6-item lineup (FEAT-0006)")
 	var duster := room.spawn_power_up_at(dog_pets[1].global_position, HouseholdPowerUp.Kind.FEATHER_DUSTER)
 	var before_dogs := room.territory_grid.get_species_count(SpeciesData.Species.DOGS)
 	var collected := duster.collect_by(dog_pets[1], room)
 	_expect(collected and room.territory_grid.get_species_count(SpeciesData.Species.DOGS) >= before_dogs, "Household power-up (Feather Duster) collects cleanly")
+
+	# [Power-Up 4] Spilled Dish-Soap: speed slide + SoapPuddle harmless to teammate, slippery to rivals & Human!
+	dog_pets[0].privilege_timer = 0.0
+	dog_pets[1].privilege_timer = 0.0
+	var soap_pu := room.spawn_power_up_at(dog_pets[0].global_position, HouseholdPowerUp.Kind.DISH_SOAP)
+	var puddles_before := room.active_soap_puddles.size()
+	_expect(soap_pu.collect_by(dog_pets[0], room) and dog_pets[0].soap_slide_timer > 0.0, "Spilled Dish-Soap activates soapy speed slide on collector")
+	_expect(room.active_soap_puddles.size() == puddles_before + 1, "Spilled Dish-Soap spawns a live SoapPuddle hazard")
+	var puddle: SoapPuddle = room.active_soap_puddles[room.active_soap_puddles.size() - 1]
+	dog_pets[1].soap_slide_timer = 0.0
+	dog_pets[1].stun_timer = 0.0
+	_expect(not puddle.trigger_on_pet(dog_pets[1], room) and dog_pets[1].stun_timer == 0.0 and dog_pets[1].soap_slide_timer > 0.0, "SoapPuddle boosts own-species teammate without stunning")
+	cat_pets[0].stun_timer = 0.0
+	_expect(puddle.trigger_on_pet(cat_pets[0], room) and cat_pets[0].stun_timer > 0.0, "SoapPuddle slips rival Cat with cartoon stun")
+	var puddle_for_human := room.spawn_soap_puddle(room.human.global_position, SpeciesData.Species.DOGS)
+	room.human.stumble_timer = 0.0
+	var trips_before := room.humans_tripped_total
+	_expect(puddle_for_human.trigger_on_human(room.human, room) and room.human.is_stumbling() and room.humans_tripped_total == trips_before + 1, "SoapPuddle sends clumsy Human Denizen into a soapy slip")
+
+	# [Power-Up 5] Rubber Ducky Shield: blocks & defuses rival trap, hay-ball, and soap puddle cleanly!
+	var ducky_pu := room.spawn_power_up_at(cat_pets[1].global_position, HouseholdPowerUp.Kind.RUBBER_DUCKY)
+	cat_pets[1].stun_timer = 0.0
+	_expect(ducky_pu.collect_by(cat_pets[1], room) and cat_pets[1].has_ducky_shield(), "Rubber Ducky Shield activates protective bubble on pet")
+	var shield_test_trap := room.plant_trap_for_pet(dog_pets[0])
+	shield_test_trap.force_arm()
+	_expect(shield_test_trap.trigger_on_pet(cat_pets[1], room) and cat_pets[1].stun_timer == 0.0 and not cat_pets[1].has_ducky_shield(), "Rubber Ducky Shield absorbs and defuses rival trap without stunning")
+
+	cat_pets[1].apply_ducky_shield(10.0)
+	var shield_puddle := room.spawn_soap_puddle(cat_pets[1].global_position, SpeciesData.Species.DOGS)
+	_expect(not shield_puddle.trigger_on_pet(cat_pets[1], room) and cat_pets[1].stun_timer == 0.0 and not cat_pets[1].has_ducky_shield(), "Rubber Ducky Shield blocks rival SoapPuddle without slipping")
+
+	# [Power-Up 6] Catnip / Treat Frenzy: cooperative pair-wide surge activating on BOTH teammates!
+	rabbit_pets[0].frenzy_timer = 0.0
+	rabbit_pets[1].frenzy_timer = 0.0
+	rabbit_pets[0].tangle_timer = 2.0
+	var frenzy_pu := room.spawn_power_up_at(rabbit_pets[0].global_position, HouseholdPowerUp.Kind.CATNIP_FRENZY)
+	_expect(frenzy_pu.collect_by(rabbit_pets[0], room), "Catnip/Treat Frenzy collects cleanly")
+	_expect(rabbit_pets[0].frenzy_timer > 0.0 and rabbit_pets[1].frenzy_timer > 0.0 and rabbit_pets[0].tangle_timer == 0.0, "Catnip/Treat Frenzy buffs BOTH Rabbit teammates simultaneously and clears yarn tangle")
 
 	# Verify dynamic level loading across ALL 32 presets (8 core zones x 4 variants)
 	var distinct_tile_counts: Dictionary = {}

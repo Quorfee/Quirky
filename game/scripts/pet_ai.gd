@@ -78,12 +78,18 @@ func compute_inputs(pet: Node, room: Node, delta: float) -> Dictionary:
 
 
 func _choose_target(pet: Node, room: Node, partner_pos: Vector2, human: Node) -> void:
-	# 1. Nearby household power-up? Grab it if partner isn't already closer!
+	# 1. Nearby household power-up? Prioritize Pair Frenzy & Rubber Ducky Shield while coordinating with partner!
 	var nearest_pickup: Node = room.find_nearest_power_up(pet.global_position)
 	if nearest_pickup != null:
 		var my_d: float = pet.global_position.distance_to(nearest_pickup.global_position)
 		var partner_d: float = partner_pos.distance_to(nearest_pickup.global_position)
-		if my_d < 340.0 and my_d <= partner_d + 40.0:
+		var pickup_kind: int = int(nearest_pickup.get("kind"))
+		var max_range := 340.0
+		if pickup_kind == HouseholdPowerUp.Kind.CATNIP_FRENZY:
+			max_range = 430.0
+		elif pickup_kind == HouseholdPowerUp.Kind.RUBBER_DUCKY and (not pet.has_method("has_ducky_shield") or not pet.has_ducky_shield()):
+			max_range = 400.0
+		if my_d < max_range and my_d <= partner_d + 40.0:
 			_target_pos = nearest_pickup.global_position
 			return
 

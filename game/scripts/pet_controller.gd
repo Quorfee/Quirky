@@ -21,6 +21,9 @@ var facing: float = 1.0
 var stun_timer: float = 0.0
 var tangle_timer: float = 0.0
 var speed_boost_timer: float = 0.0
+var soap_slide_timer: float = 0.0
+var ducky_shield_timer: float = 0.0
+var frenzy_timer: float = 0.0
 var privilege_timer: float = 0.0
 var trap_cooldown: float = 0.0
 var charm_cooldown: float = 0.0
@@ -28,6 +31,7 @@ var charm_cooldown: float = 0.0
 var _coyote_timer: float = 0.0
 var _jump_buffer: float = 0.0
 var _drop_timer: float = 0.0
+var _soap_trail_timer: float = 0.0
 var _anim_time: float = 0.0
 var _squash: Vector2 = Vector2.ONE
 var _was_on_floor: bool = false
@@ -77,9 +81,13 @@ func reset_round_state() -> void:
 	stun_timer = 0.0
 	tangle_timer = 0.0
 	speed_boost_timer = 0.0
+	soap_slide_timer = 0.0
+	ducky_shield_timer = 0.0
+	frenzy_timer = 0.0
 	privilege_timer = 0.0
 	trap_cooldown = 0.5
 	charm_cooldown = 0.0
+	_soap_trail_timer = 0.0
 	_squash = Vector2.ONE
 	queue_redraw()
 
@@ -101,6 +109,10 @@ func is_trap_immune() -> bool:
 	return privilege_timer > 0.0
 
 
+func has_ducky_shield() -> bool:
+	return ducky_shield_timer > 0.0
+
+
 func apply_trap_stun(duration: float, trap_pos: Vector2) -> void:
 	stun_timer = maxf(stun_timer, duration)
 	var away := signf(global_position.x - trap_pos.x)
@@ -108,6 +120,16 @@ func apply_trap_stun(duration: float, trap_pos: Vector2) -> void:
 		away = -facing
 	velocity = Vector2(away * 210.0, -340.0)
 	_squash = Vector2(0.75, 1.3)
+	queue_redraw()
+
+
+func apply_soap_slip(duration: float, puddle_pos: Vector2) -> void:
+	stun_timer = maxf(stun_timer, duration)
+	var away := signf(global_position.x - puddle_pos.x)
+	if is_zero_approx(away):
+		away = facing
+	velocity = Vector2(away * 285.0, -290.0)
+	_squash = Vector2(1.38, 0.68)
 	queue_redraw()
 
 
@@ -131,6 +153,45 @@ func apply_speed_boost(duration: float) -> void:
 	_squash = Vector2(1.25, 0.8)
 
 
+func apply_soap_slide(duration: float) -> void:
+	soap_slide_timer = maxf(soap_slide_timer, duration)
+	_soap_trail_timer = 0.85
+	_squash = Vector2(1.3, 0.78)
+	queue_redraw()
+
+
+func apply_ducky_shield(duration: float) -> void:
+	ducky_shield_timer = maxf(ducky_shield_timer, duration)
+	_squash = Vector2(1.22, 0.84)
+	queue_redraw()
+
+
+func try_block_with_ducky_shield(hazard_pos: Vector2, room: Node) -> bool:
+	if ducky_shield_timer <= 0.0:
+		return false
+	ducky_shield_timer = 0.0
+	var away := signf(global_position.x - hazard_pos.x)
+	if is_zero_approx(away):
+		away = -facing
+	velocity = Vector2(away * 155.0, -240.0)
+	_squash = Vector2(1.32, 0.76)
+	if room != null and room.has_method("play_ducky_squeak_sfx"):
+		room.play_ducky_squeak_sfx()
+	if room != null and room.has_method("spawn_slapstick_burst"):
+		room.spawn_slapstick_burst(global_position + Vector2(0.0, -18.0), SlapstickBurst.Kind.SOAP_BUBBLES, BrandPalette.SUNSHINE_YELLOW)
+	if room != null and room.has_method("spawn_callout"):
+		room.spawn_callout(global_position + Vector2(0.0, -44.0), "SQUEAK! BLOCKED!", BrandPalette.SUNSHINE_YELLOW, BrandPalette.INK_BLACK)
+	queue_redraw()
+	return true
+
+
+func apply_pair_frenzy(duration: float) -> void:
+	frenzy_timer = maxf(frenzy_timer, duration)
+	tangle_timer = 0.0
+	_squash = Vector2(1.28, 0.78)
+	queue_redraw()
+
+
 func apply_human_privileges(duration: float) -> void:
 	privilege_timer = maxf(privilege_timer, duration)
 	stun_timer = 0.0
@@ -146,10 +207,14 @@ func clear_human_privileges() -> void:
 
 func _physics_process(delta: float) -> void:
 	_anim_time += delta
-	trap_cooldown = maxf(0.0, trap_cooldown - delta)
+	var trap_cd_rate := 2.0 if frenzy_timer > 0.0 else 1.0
+	trap_cooldown = maxf(0.0, trap_cooldown - delta * trap_cd_rate)
 	charm_cooldown = maxf(0.0, charm_cooldown - delta)
 	tangle_timer = maxf(0.0, tangle_timer - delta)
 	speed_boost_timer = maxf(0.0, speed_boost_timer - delta)
+	soap_slide_timer = maxf(0.0, soap_slide_timer - delta)
+	ducky_shield_timer = maxf(0.0, ducky_shield_timer - delta)
+	frenzy_timer = maxf(0.0, frenzy_timer - delta)
 	privilege_timer = maxf(0.0, privilege_timer - delta)
 
 	if _drop_timer > 0.0:
@@ -183,12 +248,18 @@ func _physics_process(delta: float) -> void:
 		var speed_mult := 1.0
 		if speed_boost_timer > 0.0:
 			speed_mult *= 1.35
+		if soap_slide_timer > 0.0:
+			speed_mult *= 1.42
+		if frenzy_timer > 0.0:
+			speed_mult *= 1.30
 		if privilege_timer > 0.0:
 			speed_mult *= 1.32
 		if tangle_timer > 0.0:
 			speed_mult *= 0.45
 
 		var friction_mult: float = _room.get_friction_mult() if (_room != null and _room.has_method("get_friction_mult")) else 1.0
+		if soap_slide_timer > 0.0:
+			friction_mult *= 0.28
 		var env_jump_mult: float = _room.get_jump_mult() if (_room != null and _room.has_method("get_jump_mult")) else 1.0
 		var lure_pull: float = 0.0
 		if not is_trap_immune() and _room != null and _room.has_method("get_lure_pull_for"):
@@ -210,7 +281,7 @@ func _physics_process(delta: float) -> void:
 		if _jump_buffer > 0.0:
 			_jump_buffer = maxf(0.0, _jump_buffer - delta)
 			if _coyote_timer > 0.0:
-				var jump_mult := (1.12 if (speed_boost_timer > 0.0 or privilege_timer > 0.0) else 1.0) * env_jump_mult
+				var jump_mult := (1.12 if (speed_boost_timer > 0.0 or privilege_timer > 0.0 or frenzy_timer > 0.0) else 1.0) * env_jump_mult
 				if tangle_timer > 0.0:
 					jump_mult *= 0.82
 				velocity.y = JUMP_VELOCITY * jump_mult
@@ -236,14 +307,26 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Landing squash & Bounty Bob territory claiming
+	# Landing squash, soapy suds trail, & Bounty Bob territory claiming
 	if is_on_floor():
 		if not _was_on_floor:
 			_squash = Vector2(1.26, 0.76)
 			if player_slot > 0 and _room != null and _room.has_method("spawn_slapstick_burst"):
 				_room.spawn_slapstick_burst(global_position, SlapstickBurst.Kind.DUST_PUFF, BrandPalette.PAPER_WHITE)
+		if soap_slide_timer > 0.0 and absf(velocity.x) > 90.0:
+			_soap_trail_timer -= delta
+			if _soap_trail_timer <= 0.0:
+				_soap_trail_timer = 1.25
+				if _room != null and _room.has_method("spawn_soap_puddle"):
+					_room.spawn_soap_puddle(global_position - Vector2(facing * 24.0, 0.0), species)
 		if _room != null and _room.has_method("claim_territory_under_pet"):
-			var claim_radius := 52.0 if privilege_timer > 0.0 else 20.0
+			var claim_radius := 20.0
+			if privilege_timer > 0.0:
+				claim_radius = 52.0
+			elif frenzy_timer > 0.0:
+				claim_radius = 42.0
+			elif soap_slide_timer > 0.0:
+				claim_radius = 28.0
 			_room.claim_territory_under_pet(self, claim_radius)
 	_was_on_floor = is_on_floor()
 
@@ -352,13 +435,35 @@ func _draw() -> void:
 	var sp_color := SpeciesData.get_color(species)
 	var run_bob := absf(sin(_anim_time * 13.0)) * -3.0 if absf(velocity.x) > 25.0 and is_on_floor() else 0.0
 
-	# Power-Pill golden glow when species pair holds Human Privileges!
+	# Power-Pill golden glow when species pair holds Human Privileges, Pair Frenzy, or Speed/Soap buffs!
 	if privilege_timer > 0.0:
 		var pulse_r := 28.0 + sin(_anim_time * 14.0) * 3.0
 		draw_circle(Vector2(0.0, -18.0), pulse_r, Color(BrandPalette.SUNSHINE_YELLOW, 0.45))
 		draw_arc(Vector2(0.0, -18.0), pulse_r, 0.0, TAU, 20, BrandPalette.SUNSHINE_YELLOW, 3.0)
+	elif frenzy_timer > 0.0:
+		var frenzy_r := 26.5 + sin(_anim_time * 16.0) * 2.5
+		draw_circle(Vector2(0.0, -18.0), frenzy_r, Color(sp_color, 0.25))
+		draw_arc(Vector2(0.0, -18.0), frenzy_r, 0.0, TAU, 18, BrandPalette.SUNSHINE_YELLOW, 2.8)
+		draw_arc(Vector2(0.0, -18.0), frenzy_r - 3.5, 0.0, TAU, 16, sp_color, 2.0)
+	elif soap_slide_timer > 0.0:
+		draw_arc(Vector2(0.0, -18.0), 24.5, 0.0, TAU, 16, BrandPalette.SKY_BLUE, 2.8)
+		draw_circle(Vector2(-15.0 * facing, -6.0), 4.0, Color(BrandPalette.SKY_BLUE, 0.65))
+		draw_arc(Vector2(-15.0 * facing, -6.0), 4.0, 0.0, TAU, 8, BrandPalette.INK_BLACK, 1.5)
 	elif speed_boost_timer > 0.0:
 		draw_arc(Vector2(0.0, -18.0), 24.0, 0.0, TAU, 16, BrandPalette.SKY_BLUE, 2.5)
+
+	# Rubber Ducky Shield translucent bubble + orbiting miniature rubber ducky!
+	if ducky_shield_timer > 0.0:
+		var shield_r := 26.0 + sin(_anim_time * 7.0) * 1.8
+		draw_circle(Vector2(0.0, -18.0), shield_r, Color(BrandPalette.SUNSHINE_YELLOW, 0.18))
+		draw_arc(Vector2(0.0, -18.0), shield_r, 0.0, TAU, 20, BrandPalette.SUNSHINE_YELLOW, 2.6)
+		var duck_ang := _anim_time * 3.8
+		var dpos := Vector2(cos(duck_ang) * 25.0, -20.0 + sin(duck_ang) * 8.0)
+		draw_circle(dpos, 5.0, BrandPalette.SUNSHINE_YELLOW)
+		draw_arc(dpos, 5.0, 0.0, TAU, 10, BrandPalette.INK_BLACK, 1.6)
+		draw_circle(dpos + Vector2(3.5, -2.5), 3.2, BrandPalette.SUNSHINE_YELLOW)
+		draw_arc(dpos + Vector2(3.5, -2.5), 3.2, 0.0, TAU, 8, BrandPalette.INK_BLACK, 1.4)
+		draw_circle(dpos + Vector2(6.5, -2.0), 1.6, BrandPalette.SLAPSTICK_RED)
 
 	draw_set_transform(Vector2(0.0, run_bob), 0.0, Vector2(_squash.x * facing, _squash.y))
 
