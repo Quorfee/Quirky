@@ -1,0 +1,307 @@
+name: Export Builds (Windows & Android)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Platform(s) to export"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - windows
+          - android
+      build_mode:
+        description: "Build configuration (release Android requires keystore secrets)"
+        required: true
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
+      version_name:
+        description: "Display version (e.g. 0.1.0)"
+        required: false
+        default: "0.1.0"
+        type: string
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.4.1"
+  GODOT_RELEASE: "4.4.1-stable"
+  GODOT_TEMPLATES_DIR_NAME: "4.4.1.stable"
+
+jobs:
+  smoke-tests:
+    name: Pre-Export Smoke Tests
+    runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      build_mode: ${{ steps.meta.outputs.build_mode }}
+      run_windows: ${{ steps.meta.outputs.run_windows }}
+      run_android: ${{ steps.meta.outputs.run_android }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute build metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            MODE="release"
+            TARGET="all"
+          else
+            VER="${{ inputs.version_name || '0.1.0' }}"
+            MODE="${{ inputs.build_mode || 'debug' }}"
+            TARGET="${{ inputs.target || 'all' }}"
+          fi
+          echo "version_name=${VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "build_mode=${MODE}" >> "$GITHUB_OUTPUT"
+          echo "run_windows=$([[ "$TARGET" == "all" || "$TARGET" == "windows" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_android=$([[ "$TARGET" == "all" || "$TARGET" == "android" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Godot ${{ env.GODOT_RELEASE }} Linux binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/godot/${{ env.GODOT_RELEASE }}
+          key: godot-linux-x86_64-${{ env.GODOT_RELEASE }}
+
+      - name: Install Godot ${{ env.GODOT_RELEASE }}
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          INSTALL_DIR="$HOME/.local/godot/${GODOT_RELEASE}"
+          mkdir -p "$INSTALL_DIR"
+          ARCHIVE="Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          unzip -q -o "/tmp/${ARCHIVE}" -d "$INSTALL_DIR"
+          mv "$INSTALL_DIR/Godot_v${GODOT_RELEASE}_linux.x86_64" "$INSTALL_DIR/godot"
+          chmod +x "$INSTALL_DIR/godot"
+          rm -f "/tmp/${ARCHIVE}"
+
+      - name: Add Godot to PATH
+        run: echo "$HOME/.local/godot/${GODOT_RELEASE}" >> "$GITHUB_PATH"
+
+      - name: Run headless import and smoke tests
+        run: |
+          godot --headless --path game --import --quit
+          godot --headless --path game --script res://tests/smoke_test.gd
+
+  export-windows:
+    name: Export Windows Desktop (x86_64)
+    needs: smoke-tests
+    if: needs.smoke-tests.outputs.run_windows == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot ${{ env.GODOT_RELEASE }} Linux binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/godot/${{ env.GODOT_RELEASE }}
+          key: godot-linux-x86_64-${{ env.GODOT_RELEASE }}
+
+      - name: Install Godot ${{ env.GODOT_RELEASE }}
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          INSTALL_DIR="$HOME/.local/godot/${GODOT_RELEASE}"
+          mkdir -p "$INSTALL_DIR"
+          ARCHIVE="Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          unzip -q -o "/tmp/${ARCHIVE}" -d "$INSTALL_DIR"
+          mv "$INSTALL_DIR/Godot_v${GODOT_RELEASE}_linux.x86_64" "$INSTALL_DIR/godot"
+          chmod +x "$INSTALL_DIR/godot"
+          rm -f "/tmp/${ARCHIVE}"
+
+      - name: Add Godot to PATH
+        run: echo "$HOME/.local/godot/${GODOT_RELEASE}" >> "$GITHUB_PATH"
+
+      - name: Cache Godot ${{ env.GODOT_RELEASE }} export templates
+        id: cache-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATES_DIR_NAME }}
+          key: godot-export-templates-${{ env.GODOT_RELEASE }}
+
+      - name: Install Godot ${{ env.GODOT_RELEASE }} export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          TPL_DIR="$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR_NAME}"
+          mkdir -p "$TPL_DIR"
+          ARCHIVE="Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          unzip -q -o "/tmp/${ARCHIVE}" -d /tmp/godot_tpl
+          mv /tmp/godot_tpl/templates/* "$TPL_DIR/"
+          rm -rf /tmp/godot_tpl "/tmp/${ARCHIVE}"
+
+      - name: Prepare export presets and import project
+        run: |
+          set -euo pipefail
+          ./scripts/prepare_export_presets.sh \
+            --version-name "${{ needs.smoke-tests.outputs.version_name }}" \
+            --version-code "${{ needs.smoke-tests.outputs.version_code }}"
+          mkdir -p exports/windows
+          godot --headless --path game --import --quit
+
+      - name: Export Windows Desktop build
+        run: |
+          set -euo pipefail
+          MODE="${{ needs.smoke-tests.outputs.build_mode }}"
+          if [[ "$MODE" == "release" ]]; then
+            godot --headless --path game --export-release "Windows Desktop" "../exports/windows/Quirky.exe"
+          else
+            godot --headless --path game --export-debug "Windows Desktop" "../exports/windows/Quirky.exe"
+          fi
+          ls -lh exports/windows/
+
+      - name: Upload Windows Desktop artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quirky-Windows-x64-${{ needs.smoke-tests.outputs.version_name }}-${{ needs.smoke-tests.outputs.build_mode }}
+          path: exports/windows/
+          if-no-files-found: error
+
+  export-android:
+    name: Export Android (APK / Google Play AAB)
+    needs: smoke-tests
+    if: needs.smoke-tests.outputs.run_android == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 for Android signing & Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Godot ${{ env.GODOT_RELEASE }} Linux binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/godot/${{ env.GODOT_RELEASE }}
+          key: godot-linux-x86_64-${{ env.GODOT_RELEASE }}
+
+      - name: Install Godot ${{ env.GODOT_RELEASE }}
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          INSTALL_DIR="$HOME/.local/godot/${GODOT_RELEASE}"
+          mkdir -p "$INSTALL_DIR"
+          ARCHIVE="Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          unzip -q -o "/tmp/${ARCHIVE}" -d "$INSTALL_DIR"
+          mv "$INSTALL_DIR/Godot_v${GODOT_RELEASE}_linux.x86_64" "$INSTALL_DIR/godot"
+          chmod +x "$INSTALL_DIR/godot"
+          rm -f "/tmp/${ARCHIVE}"
+
+      - name: Add Godot to PATH
+        run: echo "$HOME/.local/godot/${GODOT_RELEASE}" >> "$GITHUB_PATH"
+
+      - name: Cache Godot ${{ env.GODOT_RELEASE }} export templates
+        id: cache-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATES_DIR_NAME }}
+          key: godot-export-templates-${{ env.GODOT_RELEASE }}
+
+      - name: Install Godot ${{ env.GODOT_RELEASE }} export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          TPL_DIR="$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR_NAME}"
+          mkdir -p "$TPL_DIR"
+          ARCHIVE="Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          unzip -q -o "/tmp/${ARCHIVE}" -d /tmp/godot_tpl
+          mv /tmp/godot_tpl/templates/* "$TPL_DIR/"
+          rm -rf /tmp/godot_tpl "/tmp/${ARCHIVE}"
+
+      - name: Configure Godot Android SDK & debug keystore
+        run: |
+          set -euo pipefail
+          KEYSTORE_DIR="$HOME/.android"
+          mkdir -p "$KEYSTORE_DIR"
+          DEBUG_KS="$KEYSTORE_DIR/debug.keystore"
+          if [[ ! -f "$DEBUG_KS" ]]; then
+            keytool -genkeypair -v \
+              -keystore "$DEBUG_KS" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Quirky Debug,O=Quorfee,C=GB"
+          fi
+
+          # Register Android SDK + debug keystore in Godot 4 editor settings
+          SETTINGS_DIR="$HOME/.config/godot"
+          mkdir -p "$SETTINGS_DIR"
+          cat > "$SETTINGS_DIR/editor_settings-4.4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${DEBUG_KS}"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Prepare export presets and import project
+        run: |
+          set -euo pipefail
+          ./scripts/prepare_export_presets.sh \
+            --version-name "${{ needs.smoke-tests.outputs.version_name }}" \
+            --version-code "${{ needs.smoke-tests.outputs.version_code }}"
+          mkdir -p exports/android
+          godot --headless --path game --import --quit
+
+      - name: Export Android build
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          MODE="${{ needs.smoke-tests.outputs.build_mode }}"
+          if [[ "$MODE" == "release" && -n "${ANDROID_KEYSTORE_BASE64}" ]]; then
+            RELEASE_KS="/tmp/quirky-release.keystore"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${RELEASE_KS}"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${RELEASE_KS}"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${ANDROID_KEYSTORE_USER}"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${ANDROID_KEYSTORE_PASSWORD}"
+            godot --headless --path game --export-release "Android (APK)" "../exports/android/Quirky-release.apk"
+            rm -f "${RELEASE_KS}"
+          else
+            if [[ "$MODE" == "release" ]]; then
+              echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; falling back to debug-signed APK export."
+            fi
+            godot --headless --path game --export-debug "Android (APK)" "../exports/android/Quirky-debug.apk"
+          fi
+          ls -lh exports/android/
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quirky-Android-${{ needs.smoke-tests.outputs.version_name }}-${{ needs.smoke-tests.outputs.build_mode }}
+          path: exports/android/
+          if-no-files-found: error
