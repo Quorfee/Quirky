@@ -42,6 +42,10 @@ func _build_cartoon_clips() -> void:
 	_streams["trap_plant"] = _make_sweep(340.0, 210.0, 0.09, 0.30, "triangle")
 	# Slapstick trap SNAP / BONK wobble
 	_streams["trap_snap"] = _make_wobble(640.0, 170.0, 28.0, 0.24, 0.48)
+	# Looney-Tunes Rabbit Spring Burrow mega BOING!
+	_streams["spring_boing"] = _make_wobble(180.0, 920.0, 22.0, 0.30, 0.50)
+	# Guinea Pig Rolling Hay-Ball bouncy tumble!
+	_streams["hayball_roll"] = _make_arpeggio([260.0, 330.0, 392.0, 330.0, 293.0], 0.055, 0.42, "triangle")
 	# Clumsy Human slide-whistle WHOA! tumble
 	_streams["human_blunder"] = _make_arpeggio([880.0, 640.0, 420.0, 560.0, 260.0, 160.0], 0.065, 0.48, "sine")
 	# Cute upbeat charm chirp
@@ -107,6 +111,14 @@ func play_trap_plant() -> void:
 
 func play_trap_snap() -> void:
 	play_cue("trap_snap", 0.07, 0.0)
+
+
+func play_spring_boing() -> void:
+	play_cue("spring_boing", 0.05, 0.5)
+
+
+func play_hayball_roll() -> void:
+	play_cue("hayball_roll", 0.06, 0.0)
 
 
 func play_human_blunder() -> void:

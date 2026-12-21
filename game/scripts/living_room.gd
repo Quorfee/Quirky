@@ -20,6 +20,7 @@ var sfx: CartoonSFX = null
 var human: HumanDenizen = null
 var pets: Array[PetController] = []
 var active_traps: Array[SpeciesTrap] = []
+var active_hayballs: Array[RollingHayBall] = []
 var active_power_ups: Array[HouseholdPowerUp] = []
 
 var round_active: bool = false
@@ -155,6 +156,7 @@ func start_round(
 		child.queue_free()
 	pets.clear()
 	active_traps.clear()
+	active_hayballs.clear()
 	active_power_ups.clear()
 
 	territory_grid.reset_ownership()
@@ -335,6 +337,7 @@ func perform_pet_charm(pet: PetController) -> bool:
 	var dist := pet.global_position.distance_to(human.global_position)
 	if dist <= 135.0:
 		var awarded := human.add_impression(pet.species, 36.0)
+		spawn_slapstick_burst(pet.global_position + Vector2(0.0, -26.0), SlapstickBurst.Kind.HEARTS, BrandPalette.SLAPSTICK_RED)
 		if not awarded:
 			if sfx != null:
 				sfx.play_charm()
@@ -367,6 +370,35 @@ func plant_trap_for_pet(pet: PetController) -> SpeciesTrap:
 	return trap
 
 
+func get_lure_pull_for(target_pos: Vector2, target_species: int) -> float:
+	var pull := 0.0
+	for trap in active_traps:
+		if is_instance_valid(trap) and not trap.sprung and trap.armed:
+			pull += trap.get_lure_pull_for(target_pos, target_species)
+	return clampf(pull, -85.0, 85.0)
+
+
+func spawn_rolling_hayball(world_pos: Vector2, owner_species: int, roll_dir: float) -> RollingHayBall:
+	var ball := RollingHayBall.new()
+	ball.position = world_pos
+	_actors_root.add_child(ball)
+	ball.setup(owner_species, roll_dir, self)
+	active_hayballs.append(ball)
+	if sfx != null:
+		sfx.play_hayball_roll()
+	spawn_slapstick_burst(world_pos + Vector2(0.0, -14.0), SlapstickBurst.Kind.COMIC_STARS, BrandPalette.GUINEA_PIGS_PINK)
+	return ball
+
+
+func on_hayball_bowled_human(_hayball: RollingHayBall, human_node: Node) -> void:
+	humans_tripped_total += 1
+	if sfx != null:
+		sfx.play_human_blunder()
+	if is_instance_valid(human_node):
+		spawn_slapstick_burst(human_node.global_position + Vector2(0.0, -28.0), SlapstickBurst.Kind.COMIC_STARS, BrandPalette.SLAPSTICK_RED)
+	_emit_hud_state()
+
+
 func should_ai_plant_trap(pet: PetController, partner_pos: Vector2) -> bool:
 	if pet.global_position.distance_to(partner_pos) < 110.0:
 		return false
@@ -389,7 +421,20 @@ func should_ai_plant_trap(pet: PetController, partner_pos: Vector2) -> bool:
 func on_trap_triggered_by_pet(trap: SpeciesTrap, victim: Node, wipe_radius: float, callout: String) -> void:
 	traps_sprung_by_species[trap.owner_species] = int(traps_sprung_by_species.get(trap.owner_species, 0)) + 1
 	if sfx != null:
-		sfx.play_trap_snap()
+		if trap.trap_behavior == "spring_launch":
+			sfx.play_spring_boing()
+		elif trap.trap_behavior == "rolling_hayball":
+			sfx.play_hayball_roll()
+		else:
+			sfx.play_trap_snap()
+
+	var burst_kind := SlapstickBurst.Kind.COMIC_STARS
+	if trap.trap_behavior == "spring_launch":
+		burst_kind = SlapstickBurst.Kind.SPRING_COIL
+	elif trap.trap_behavior == "yarn_snare":
+		burst_kind = SlapstickBurst.Kind.YARN_BURST
+	spawn_slapstick_burst(trap.global_position + Vector2(0.0, -10.0), burst_kind, SpeciesData.get_color(trap.owner_species))
+
 	if territory_grid != null:
 		territory_grid.wipe_rival_tiles(trap.global_position, trap.owner_species, wipe_radius)
 	spawn_callout(
@@ -403,7 +448,16 @@ func on_trap_triggered_by_pet(trap: SpeciesTrap, victim: Node, wipe_radius: floa
 func on_trap_triggered_by_human(trap: SpeciesTrap, _human_node: Node) -> void:
 	humans_tripped_total += 1
 	if sfx != null:
-		sfx.play_human_blunder()
+		if trap.trap_behavior == "spring_launch":
+			sfx.play_spring_boing()
+		else:
+			sfx.play_human_blunder()
+
+	var burst_kind := SlapstickBurst.Kind.SPRING_COIL if trap.trap_behavior == "spring_launch" else SlapstickBurst.Kind.COMIC_STARS
+	if trap.trap_behavior == "yarn_snare":
+		burst_kind = SlapstickBurst.Kind.YARN_BURST
+	spawn_slapstick_burst(trap.global_position + Vector2(0.0, -14.0), burst_kind, BrandPalette.SLAPSTICK_RED)
+
 	if territory_grid != null:
 		territory_grid.wipe_any_tiles(trap.global_position, 84.0)
 	if is_instance_valid(human) and human.favored_species == SpeciesData.Species.NONE:
@@ -461,10 +515,20 @@ func spawn_callout(world_pos: Vector2, msg: String, bg: Color, fg: Color) -> voi
 	_fx_root.add_child(callout)
 
 
+func spawn_slapstick_burst(world_pos: Vector2, kind: int, color: Color = BrandPalette.SUNSHINE_YELLOW) -> SlapstickBurst:
+	var burst := SlapstickBurst.new()
+	burst.position = world_pos
+	_fx_root.add_child(burst)
+	burst.setup(kind, color)
+	return burst
+
+
 func _on_human_privileges_awarded(species: int, _human_node: HumanDenizen) -> void:
 	privilege_stars[species] = int(privilege_stars.get(species, 0)) + 1
 	if sfx != null:
 		sfx.play_privileges()
+	if is_instance_valid(human):
+		spawn_slapstick_burst(human.global_position + Vector2(0.0, -36.0), SlapstickBurst.Kind.COMIC_STARS, BrandPalette.SUNSHINE_YELLOW)
 	for pet in pets:
 		if is_instance_valid(pet) and pet.species == species:
 			pet.apply_human_privileges(HumanDenizen.PRIVILEGE_DURATION)

@@ -19,6 +19,7 @@ var player_slot: int = 0  # 0 = AI, 1 = Local P1, 2 = Local P2
 
 var facing: float = 1.0
 var stun_timer: float = 0.0
+var tangle_timer: float = 0.0
 var speed_boost_timer: float = 0.0
 var privilege_timer: float = 0.0
 var trap_cooldown: float = 0.0
@@ -74,6 +75,7 @@ func setup(p_species: int, p_pair_index: int, p_player_slot: int, room: Node) ->
 func reset_round_state() -> void:
 	velocity = Vector2.ZERO
 	stun_timer = 0.0
+	tangle_timer = 0.0
 	speed_boost_timer = 0.0
 	privilege_timer = 0.0
 	trap_cooldown = 0.5
@@ -109,6 +111,21 @@ func apply_trap_stun(duration: float, trap_pos: Vector2) -> void:
 	queue_redraw()
 
 
+func apply_yarn_tangle(duration: float) -> void:
+	tangle_timer = maxf(tangle_timer, duration)
+	queue_redraw()
+
+
+func apply_spring_launch(duration: float, launch_vy: float, trap_pos: Vector2) -> void:
+	stun_timer = maxf(stun_timer, duration)
+	var away := signf(global_position.x - trap_pos.x)
+	if is_zero_approx(away):
+		away = -facing
+	velocity = Vector2(away * 145.0, launch_vy)
+	_squash = Vector2(0.62, 1.48)
+	queue_redraw()
+
+
 func apply_speed_boost(duration: float) -> void:
 	speed_boost_timer = maxf(speed_boost_timer, duration)
 	_squash = Vector2(1.25, 0.8)
@@ -117,6 +134,7 @@ func apply_speed_boost(duration: float) -> void:
 func apply_human_privileges(duration: float) -> void:
 	privilege_timer = maxf(privilege_timer, duration)
 	stun_timer = 0.0
+	tangle_timer = 0.0
 	_squash = Vector2(1.3, 0.78)
 	queue_redraw()
 
@@ -130,6 +148,7 @@ func _physics_process(delta: float) -> void:
 	_anim_time += delta
 	trap_cooldown = maxf(0.0, trap_cooldown - delta)
 	charm_cooldown = maxf(0.0, charm_cooldown - delta)
+	tangle_timer = maxf(0.0, tangle_timer - delta)
 	speed_boost_timer = maxf(0.0, speed_boost_timer - delta)
 	privilege_timer = maxf(0.0, privilege_timer - delta)
 
@@ -166,16 +185,21 @@ func _physics_process(delta: float) -> void:
 			speed_mult *= 1.35
 		if privilege_timer > 0.0:
 			speed_mult *= 1.32
+		if tangle_timer > 0.0:
+			speed_mult *= 0.45
 
 		var friction_mult: float = _room.get_friction_mult() if (_room != null and _room.has_method("get_friction_mult")) else 1.0
 		var env_jump_mult: float = _room.get_jump_mult() if (_room != null and _room.has_method("get_jump_mult")) else 1.0
+		var lure_pull: float = 0.0
+		if not is_trap_immune() and _room != null and _room.has_method("get_lure_pull_for"):
+			lure_pull = _room.get_lure_pull_for(global_position, species)
 
 		var move_x: float = inputs["move_x"]
 		if absf(move_x) > 0.05:
 			facing = signf(move_x)
-			velocity.x = move_toward(velocity.x, move_x * BASE_SPEED * speed_mult, 1950.0 * friction_mult * delta)
+			velocity.x = move_toward(velocity.x, move_x * BASE_SPEED * speed_mult + lure_pull, 1950.0 * friction_mult * delta)
 		else:
-			velocity.x = move_toward(velocity.x, 0.0, 1750.0 * friction_mult * delta)
+			velocity.x = move_toward(velocity.x, lure_pull, 1750.0 * friction_mult * delta)
 
 		if inputs["drop"] and is_on_floor() and global_position.y < 610.0:
 			position.y += 4.0
@@ -187,12 +211,16 @@ func _physics_process(delta: float) -> void:
 			_jump_buffer = maxf(0.0, _jump_buffer - delta)
 			if _coyote_timer > 0.0:
 				var jump_mult := (1.12 if (speed_boost_timer > 0.0 or privilege_timer > 0.0) else 1.0) * env_jump_mult
+				if tangle_timer > 0.0:
+					jump_mult *= 0.82
 				velocity.y = JUMP_VELOCITY * jump_mult
 				_coyote_timer = 0.0
 				_jump_buffer = 0.0
 				_squash = Vector2(0.76, 1.28)
 				if _room != null and _room.has_method("play_jump_sfx"):
 					_room.play_jump_sfx(self)
+				if player_slot > 0 and _room != null and _room.has_method("spawn_slapstick_burst"):
+					_room.spawn_slapstick_burst(global_position, SlapstickBurst.Kind.DUST_PUFF, BrandPalette.PAPER_WHITE)
 
 		if inputs["trap"] and trap_cooldown <= 0.0 and is_on_floor():
 			if _room != null and _room.has_method("plant_trap_for_pet"):
@@ -212,6 +240,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		if not _was_on_floor:
 			_squash = Vector2(1.26, 0.76)
+			if player_slot > 0 and _room != null and _room.has_method("spawn_slapstick_burst"):
+				_room.spawn_slapstick_burst(global_position, SlapstickBurst.Kind.DUST_PUFF, BrandPalette.PAPER_WHITE)
 		if _room != null and _room.has_method("claim_territory_under_pet"):
 			var claim_radius := 52.0 if privilege_timer > 0.0 else 20.0
 			_room.claim_territory_under_pet(self, claim_radius)
@@ -425,6 +455,12 @@ func _draw() -> void:
 		draw_circle(Vector2(7.5, -19.0), 2.1, BrandPalette.INK_BLACK)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# Purple cartoon yarn loops wrapped around pet when snared by Cats' Yarn Tripwire
+	if tangle_timer > 0.0:
+		for y_off in [-8.0, -15.0, -22.0]:
+			draw_line(Vector2(-16.0, y_off), Vector2(16.0, y_off + 3.0), BrandPalette.CATS_PURPLE, 3.0)
+		draw_arc(Vector2(0.0, -15.0), 17.0, 0.0, TAU, 14, BrandPalette.CATS_PURPLE, 2.2)
 
 	# Spinning stun stars when caught in a rival trap
 	if stun_timer > 0.0:

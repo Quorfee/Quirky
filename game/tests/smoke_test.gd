@@ -180,10 +180,10 @@ func _test_gameplay_and_sfx() -> void:
 	_expect(hud != null and hud.get_logo_texture() != null, "GameHUD loads official Quirky logo badge onto title screen")
 	_expect(room.sfx == sfx, "Main wires CartoonSFX directly into LivingRoom")
 
-	# Verify CartoonSFX synthesizes all 9 procedural cues & mute toggle
+	# Verify CartoonSFX synthesizes all 11 procedural cues & mute toggle
 	var clips := sfx.get_clip_names()
-	_expect(clips.size() >= 9, "CartoonSFX synthesized >= 9 procedural cartoon WAV clips (%d)" % clips.size())
-	for cue in ["jump", "claim", "trap_plant", "trap_snap", "human_blunder", "charm", "power_up", "privileges", "victory"]:
+	_expect(clips.size() >= 11, "CartoonSFX synthesized >= 11 procedural cartoon WAV clips (%d)" % clips.size())
+	for cue in ["jump", "claim", "trap_plant", "trap_snap", "spring_boing", "hayball_roll", "human_blunder", "charm", "power_up", "privileges", "victory"]:
 		_expect(sfx.play_cue(cue), "CartoonSFX cue '%s' plays cleanly" % cue)
 	_expect(sfx.toggle_muted() == true and sfx.muted, "CartoonSFX toggle_muted mutes audio cleanly")
 	_expect(sfx.toggle_muted() == false and not sfx.muted, "CartoonSFX toggle_muted unmutes audio cleanly")
@@ -194,11 +194,17 @@ func _test_gameplay_and_sfx() -> void:
 	_expect(room.pets.size() == 8, "All 8 pets spawned (4 cooperative species pairs)")
 	var dog_pets: Array[PetController] = []
 	var cat_pets: Array[PetController] = []
+	var rabbit_pets: Array[PetController] = []
+	var gp_pets: Array[PetController] = []
 	for p in room.pets:
 		if p.species == SpeciesData.Species.DOGS:
 			dog_pets.append(p)
 		elif p.species == SpeciesData.Species.CATS:
 			cat_pets.append(p)
+		elif p.species == SpeciesData.Species.RABBITS:
+			rabbit_pets.append(p)
+		elif p.species == SpeciesData.Species.GUINEA_PIGS:
+			gp_pets.append(p)
 	_expect(dog_pets.size() == 2 and cat_pets.size() == 2, "Dogs and Cats each spawn as a 2-pet pair")
 	_expect(dog_pets[0].player_slot == 1 and dog_pets[1].player_slot == 2, "Local 2P co-op pair assigns P1 & P2 to same species pair")
 	_expect(room.get_partner_for(dog_pets[0]) == dog_pets[1], "Partner lookup links cooperative pair teammates")
@@ -219,29 +225,65 @@ func _test_gameplay_and_sfx() -> void:
 	room.claim_territory_under_pet(cat_pets[0], 10.0)
 	_expect(sample_tile.owner_species == SpeciesData.Species.CATS, "Rival Cat overwrites Dog territory tile")
 
-	# Verify hidden trap: teammate immunity vs. rival trigger & territory wipe
+	# [Trap 1] Dogs — Squeaky Bone Pit: lure pull + teammate immunity + long dizzy bonk
 	dog_pets[0].global_position = sample_tile.global_position
 	var dog_trap := room.plant_trap_for_pet(dog_pets[0])
-	_expect(dog_trap != null, "Dog plants hidden Squeaky Bone Pit trap")
+	_expect(dog_trap != null and dog_trap.trap_behavior == "lure_pit", "Dog plants hidden Squeaky Bone Pit (lure_pit)")
 	dog_trap.force_arm()
+
+	var lure_on_rival := dog_trap.get_lure_pull_for(dog_trap.global_position + Vector2(60.0, 0.0), SpeciesData.Species.CATS)
+	var lure_on_teammate := dog_trap.get_lure_pull_for(dog_trap.global_position + Vector2(60.0, 0.0), SpeciesData.Species.DOGS)
+	var lure_on_human := dog_trap.get_lure_pull_for(dog_trap.global_position + Vector2(60.0, 0.0), SpeciesData.Species.NONE)
+	_expect(lure_on_rival < 0.0 and is_zero_approx(lure_on_teammate) and lure_on_human < 0.0, "Squeaky Bone Pit lures rival pets & Human while ignoring Dog teammates")
 
 	_expect(not dog_trap.can_trigger_for_pet(dog_pets[1]), "Teammate Dog 2 is immune to own pair's hidden trap")
 	_expect(dog_trap.can_trigger_for_pet(cat_pets[0]), "Rival Cat can trigger Dog's hidden trap")
 	var sprung_on_cat := dog_trap.trigger_on_pet(cat_pets[0], room)
-	_expect(sprung_on_cat and cat_pets[0].stun_timer > 0.0, "Rival Cat is stunned when stepping on Dog trap")
+	_expect(sprung_on_cat and cat_pets[0].stun_timer >= 2.0, "Rival Cat receives long dizzy bonk stun from Dog trap")
 	_expect(sample_tile.owner_species == SpeciesData.Species.NONE, "Springing Dog trap wipes nearby rival Cat territory")
 
+	# [Trap 2] Cats — Yarn Tripwire: applies Yarn Tangle Slow + extended Human yarn stumble
+	var cat_trap := room.plant_trap_for_pet(cat_pets[1])
+	_expect(cat_trap != null and cat_trap.trap_behavior == "yarn_snare", "Cat plants Yarn Tripwire (yarn_snare)")
+	cat_trap.force_arm()
+	var yarn_hit_rabbit := cat_trap.trigger_on_pet(rabbit_pets[0], room)
+	_expect(yarn_hit_rabbit and rabbit_pets[0].tangle_timer >= 3.0, "Cats' Yarn Tripwire applies lingering Yarn Tangle Slow to rival")
+
+	# [Trap 3] Rabbits — Spring Burrow: catapults rival pet & Human sky-high!
+	var rabbit_trap := room.plant_trap_for_pet(rabbit_pets[1])
+	_expect(rabbit_trap != null and rabbit_trap.trap_behavior == "spring_launch", "Rabbit plants Spring Burrow (spring_launch)")
+	rabbit_trap.force_arm()
+	rabbit_trap.trigger_on_pet(gp_pets[0], room)
+	_expect(gp_pets[0].velocity.y <= -700.0, "Rabbits' Spring Burrow catapults rival pet sky-high (vy <= -700)")
+
+	var rabbit_trap_2 := room.plant_trap_for_pet(rabbit_pets[1])
+	rabbit_trap_2.force_arm()
+	var human_launched := rabbit_trap_2.trigger_on_human(room.human, room)
+	_expect(human_launched and room.human.velocity.y <= -580.0 and room.humans_tripped_total == 1, "Rabbits' Spring Burrow launches Human Denizen sky-high")
+
+	# [Trap 4] Guinea Pigs — Rolling Hay-Ball: spawns live rolling boulder harmless to teammate, bowls rivals & Human!
+	room.human.stumble_timer = 0.0
+	var gp_trap := room.plant_trap_for_pet(gp_pets[1])
+	_expect(gp_trap != null and gp_trap.trap_behavior == "rolling_hayball", "Guinea Pig plants Rolling Hay-Ball trap")
+	gp_trap.force_arm()
+	var hay_before := room.active_hayballs.size()
+	gp_trap.trigger_on_pet(dog_pets[0], room)
+	_expect(room.active_hayballs.size() == hay_before + 1, "Springing Guinea Pig trap spawns a live RollingHayBall projectile")
+	var hayball: RollingHayBall = room.active_hayballs[room.active_hayballs.size() - 1]
+	hayball.global_position = gp_pets[0].global_position
+	_expect(not hayball.check_hit_pet(gp_pets[0], room), "RollingHayBall rolls harmlessly past Guinea Pig teammate")
+	hayball.global_position = cat_pets[1].global_position
+	cat_pets[1].stun_timer = 0.0
+	_expect(hayball.check_hit_pet(cat_pets[1], room) and cat_pets[1].stun_timer > 0.0, "RollingHayBall bowls over rival Cat in its path")
+	hayball.global_position = room.human.global_position
+	_expect(hayball.check_hit_human(room.human, room) and room.human.is_stumbling(), "RollingHayBall bowls over the Human Denizen")
+
 	# Verify Human Denizen: impression awards Human Privileges to BOTH partners in species pair
+	room.human.stumble_timer = 0.0
 	var dog_priv_before: int = int(room.privilege_stars[SpeciesData.Species.DOGS])
 	room.human.add_impression(SpeciesData.Species.DOGS, 100.0)
 	_expect(int(room.privilege_stars[SpeciesData.Species.DOGS]) == dog_priv_before + 1, "Impressing Human awards Human Privileges star to Dogs pair")
 	_expect(dog_pets[0].privilege_timer > 0.0 and dog_pets[1].privilege_timer > 0.0, "Human Privileges Power-Pill surge activates for BOTH Dogs in the pair")
-
-	# Verify Human Denizen inevitably blunders into EVERY planted trap
-	var cat_trap := room.plant_trap_for_pet(cat_pets[1])
-	cat_trap.force_arm()
-	var human_tripped := cat_trap.trigger_on_human(room.human, room)
-	_expect(human_tripped and room.human.is_stumbling() and room.humans_tripped_total == 1, "Human Denizen inevitably blunders into planted trap")
 
 	# Verify Household Power-Up collection
 	var duster := room.spawn_power_up_at(dog_pets[1].global_position, HouseholdPowerUp.Kind.FEATHER_DUSTER)
