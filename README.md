@@ -43,3 +43,12 @@ Your **species pair works together cooperatively** to defeat the other three spe
 godot --headless --path game --import --quit
 godot --headless --path game --script res://tests/smoke_test.gd
 ```
+These smoke tests run automatically in GitHub Actions (`.github/workflows/ci.yml`) on every pull request and push to `main`.
+
+## Exporting for Windows & Android
+Generate your local `game/export_presets.cfg` from the secret-free template (`game/export_presets.cfg.template`) and follow the store build guide in `docs/guides/export-and-release.md`:
+```bash
+./scripts/prepare_export_presets.sh --version-name 0.1.0 --version-code 1
+```
+Automated Windows and Android builds can also be triggered via `.github/workflows/export.yml` (manual dispatch or `v*.*.*` release tags).
+
