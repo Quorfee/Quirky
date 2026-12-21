@@ -97,10 +97,23 @@ func _grant_human_privileges(species: int) -> void:
 	queue_redraw()
 
 
-func trigger_trap_blunder(trap: SpeciesTrap, trap_name: String) -> void:
-	stumble_timer = 2.0
+func trigger_trap_blunder(trap: SpeciesTrap, trap_name: String, trap_behavior: String = "") -> void:
 	traps_tripped_count += 1
-	velocity = Vector2(-patrol_dir * 165.0, -340.0)
+	var launch_vy := -340.0
+	var stun_dur := 2.0
+	match trap_behavior:
+		"spring_launch":
+			launch_vy = -620.0
+			stun_dur = 2.3
+		"yarn_snare":
+			launch_vy = -240.0
+			stun_dur = 2.6
+		"rolling_hayball":
+			launch_vy = -380.0
+			stun_dur = 2.1
+
+	stumble_timer = maxf(stumble_timer, stun_dur)
+	velocity = Vector2(-patrol_dir * 165.0, launch_vy)
 	patrol_dir = -patrol_dir
 
 	# Cartoon slapstick backfire: if the Human trips on the currently favored species' trap,
@@ -115,6 +128,12 @@ func trigger_trap_blunder(trap: SpeciesTrap, trap_name: String) -> void:
 		var msg := "WHOA! MY SLIPPERS!"
 		if backfired:
 			msg = "HEY! NO TREATS FOR YOU!"
+		elif trap_behavior == "spring_launch":
+			msg = "WHOA!! SPRING BURROW!!"
+		elif trap_behavior == "yarn_snare":
+			msg = "TANGLED IN YARN!!"
+		elif trap_behavior == "rolling_hayball":
+			msg = "WHOA! HAY-BALL!!"
 		elif trap_name != "":
 			msg = "YIKES! %s!" % trap_name.to_upper()
 		_room.spawn_callout(
@@ -146,17 +165,19 @@ func _physics_process(delta: float) -> void:
 		_decision_timer -= delta
 		if _decision_timer <= 0.0:
 			_decision_timer = randf_range(1.4, 2.8)
-			# Occasionally hop onto a nearby tier or turn around to patrol the Living Room
 			if is_on_floor() and randf() < 0.35:
 				velocity.y = JUMP_VELOCITY
 			elif randf() < 0.25:
 				patrol_dir = -patrol_dir
 
-		velocity.x = patrol_dir * WALK_SPEED
+		var lure_pull: float = 0.0
+		if _room != null and _room.has_method("get_lure_pull_for"):
+			lure_pull = _room.get_lure_pull_for(global_position, SpeciesData.Species.NONE)
+		velocity.x = patrol_dir * WALK_SPEED + lure_pull
 
 	move_and_slide()
 
-	# Wrap horizontally through the Living Room doorways
+	# Wrap horizontally through the room doorways
 	if global_position.x < 24.0:
 		global_position.x = 1254.0
 	elif global_position.x > 1256.0:
