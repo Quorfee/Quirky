@@ -1,17 +1,20 @@
 class_name GameHUD
 extends CanvasLayer
-## Cartoon scoreboard HUD, Core Zone x 4-Variant level picker, Pet Pair / 1P-2P selector,
-## and Round Victory screen with Next Level progression (ADR-0002).
+## Cartoon scoreboard HUD, 8 Core Zones x 4 Variants (32-level) picker,
+## House & Garden Dominance Map overlay, Pet Pair / 1P-2P selector,
+## and Round Victory screen with official Quirky spy-emblem logo (ADR-0002).
 ## Uses exact RGB values from branding/BRAND.md.
+
+const LOGO_TEXTURE_PATH := "res://assets/branding/quirky-logo-badge.png"
 
 signal start_match_requested(p1_species: int, p2_enabled: bool, p2_species: int, variant_id: String)
 signal restart_requested()
 signal next_level_requested()
 signal preview_variant_requested(variant_id: String)
+signal select_campaign_level_requested(variant_id: String)
+signal reset_campaign_requested()
 signal toggle_touch_requested()
 signal toggle_sfx_requested()
-
-const LOGO_TEXTURE_PATH := "res://assets/branding/quirky-logo-badge.png"
 
 var _timer_label: Label = null
 var _status_label: Label = null
@@ -20,10 +23,15 @@ var _species_labels: Dictionary = {}
 var _species_bars: Dictionary = {}
 var _setup_panel: PanelContainer = null
 var _victory_panel: PanelContainer = null
+var _campaign_panel: PanelContainer = null
+var _campaign_summary_label: Label = null
+var _campaign_grid: GridContainer = null
 var _victory_title: Label = null
 var _victory_body: Label = null
+var _logo_texture: Texture2D = null
 var _logo_rect: TextureRect = null
 
+var _campaign_progress: CampaignProgress = null
 var _selected_zone_id: String = RoomVariantCatalog.ZONE_LIVING_ROOM
 var _selected_variant_id: String = RoomVariantCatalog.DEFAULT_VARIANT_ID
 var _selected_p1_species: int = SpeciesData.Species.DOGS
@@ -45,35 +53,44 @@ func _ready() -> void:
 	_build_bottom_hint_bar()
 	_build_setup_overlay()
 	_build_victory_overlay()
+	_build_campaign_overlay()
 
 
 func _load_logo_texture() -> Texture2D:
-	if ResourceLoader.exists(LOGO_TEXTURE_PATH):
-		var res := ResourceLoader.load(LOGO_TEXTURE_PATH)
-		if res is Texture2D:
-			return res
+	if _logo_texture != null:
+		return _logo_texture
+	var loaded := ResourceLoader.load(LOGO_TEXTURE_PATH)
+	if loaded is Texture2D:
+		_logo_texture = loaded
+		return _logo_texture
 	var abs_path := ProjectSettings.globalize_path(LOGO_TEXTURE_PATH)
 	if FileAccess.file_exists(abs_path):
 		var img := Image.load_from_file(abs_path)
 		if img != null and not img.is_empty():
-			return ImageTexture.create_from_image(img)
-	return null
+			_logo_texture = ImageTexture.create_from_image(img)
+	return _logo_texture
 
 
 func get_logo_texture() -> Texture2D:
-	return _logo_rect.texture if _logo_rect != null else null
+	return _load_logo_texture()
 
 
-func _make_cartoon_box(bg: Color, border_w: int = 3, radius: int = 10) -> StyleBoxFlat:
+func set_campaign_progress(progress: CampaignProgress) -> void:
+	_campaign_progress = progress
+	_refresh_setup_buttons()
+	_refresh_campaign_overlay()
+
+
+func _make_cartoon_box(bg: Color, border_w: int = 3, radius: int = 10, border_col: Color = BrandPalette.INK_BLACK) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
-	box.border_color = BrandPalette.INK_BLACK
+	box.border_color = border_col
 	box.set_border_width_all(border_w)
 	box.set_corner_radius_all(radius)
-	box.content_margin_left = 10
-	box.content_margin_right = 10
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 5
+	box.content_margin_bottom = 5
 	return box
 
 
@@ -88,7 +105,6 @@ func _build_top_bar() -> void:
 	hbox.add_theme_constant_override("separation", 10)
 	top.add_child(hbox)
 
-	# Active Zone / Variant + Timer badge
 	var timer_box := PanelContainer.new()
 	timer_box.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW, 3, 8))
 	hbox.add_child(timer_box)
@@ -99,7 +115,6 @@ func _build_top_bar() -> void:
 	_timer_label.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	timer_box.add_child(_timer_label)
 
-	# Four cooperative species pair dominance meters
 	for sp in SpeciesData.ALL_SPECIES:
 		var sp_panel := PanelContainer.new()
 		sp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -137,7 +152,6 @@ func _build_top_bar() -> void:
 		vbox.add_child(bar)
 		_species_bars[sp] = bar
 
-	# Human status pill
 	var status_box := PanelContainer.new()
 	status_box.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.HUMAN_DENIM_BLUE, 2, 8))
 	hbox.add_child(status_box)
@@ -157,7 +171,7 @@ func _build_bottom_hint_bar() -> void:
 	add_child(bar)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 12)
+	hbox.add_theme_constant_override("separation", 10)
 	bar.add_child(hbox)
 
 	var hint := Label.new()
@@ -166,6 +180,13 @@ func _build_bottom_hint_bar() -> void:
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
 	hbox.add_child(hint)
+
+	var map_btn := Button.new()
+	map_btn.text = "Dominance Map"
+	map_btn.focus_mode = Control.FOCUS_NONE
+	map_btn.add_theme_font_size_override("font_size", 12)
+	map_btn.pressed.connect(show_campaign_overlay)
+	hbox.add_child(map_btn)
 
 	_sfx_btn = Button.new()
 	_sfx_btn.text = "SFX: ON"
@@ -196,23 +217,23 @@ func set_sfx_muted(is_muted: bool) -> void:
 
 func _build_setup_overlay() -> void:
 	_setup_panel = PanelContainer.new()
-	_setup_panel.position = Vector2(210.0, 80.0)
-	_setup_panel.size = Vector2(860.0, 592.0)
+	_setup_panel.position = Vector2(180.0, 76.0)
+	_setup_panel.size = Vector2(920.0, 600.0)
 	_setup_panel.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.LIVING_ROOM_CREAM, 4, 16))
 	add_child(_setup_panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 6)
 	_setup_panel.add_child(vbox)
 
 	var header := HBoxContainer.new()
 	header.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_theme_constant_override("separation", 16)
+	header.add_theme_constant_override("separation", 14)
 	vbox.add_child(header)
 
 	_logo_rect = TextureRect.new()
 	_logo_rect.texture = _load_logo_texture()
-	_logo_rect.custom_minimum_size = Vector2(88.0, 88.0)
+	_logo_rect.custom_minimum_size = Vector2(74.0, 74.0)
 	_logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	header.add_child(_logo_rect)
@@ -220,39 +241,51 @@ func _build_setup_overlay() -> void:
 	var title_box := VBoxContainer.new()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	title_box.add_theme_constant_override("separation", 4)
+	title_box.add_theme_constant_override("separation", 2)
 	header.add_child(title_box)
 
 	var title := Label.new()
-	title.text = "QUIRKY — HOUSE & GARDEN DOMINANCE"
+	title.text = "QUIRKY — HOUSE & GARDEN DOMINANCE (32 LEVELS)"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_font_size_override("font_size", 23)
 	title.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	title_box.add_child(title)
 
 	var subtitle := Label.new()
-	subtitle.text = "Cooperative species pairs battle rival species for Human Privileges across rearranged indoor rooms and 4-season outdoor garden zones!"
+	subtitle.text = "Cooperative species pairs battle rival species for Human Privileges across 4 rearranged indoor rooms and 4 seasonal garden zones!"
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	subtitle.add_theme_font_size_override("font_size", 14)
+	subtitle.add_theme_font_size_override("font_size", 13)
 	subtitle.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	title_box.add_child(subtitle)
 
-	# Core Zone picker (4 Core Zones x 4 Variants = 16 playable levels)
+	var map_quick_btn := Button.new()
+	map_quick_btn.text = "Dominance\nMap"
+	map_quick_btn.custom_minimum_size = Vector2(108.0, 56.0)
+	map_quick_btn.add_theme_font_size_override("font_size", 13)
+	map_quick_btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
+	map_quick_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.HUMAN_DENIM_BLUE, 3, 10))
+	map_quick_btn.pressed.connect(show_campaign_overlay)
+	header.add_child(map_quick_btn)
+
+	# Core Zone picker (2 x 4 grid = 8 Core Zones x 4 Variants = 32 playable levels)
 	var zone_lbl := Label.new()
-	zone_lbl.text = "1. Pick Core Zone & Variant (16 playable levels — 4 core zones x 4):"
-	zone_lbl.add_theme_font_size_override("font_size", 15)
+	zone_lbl.text = "1. Pick Core Zone & Variant (Row 1: 4 Indoor Rooms x 4 | Row 2: 4 Garden Zones x 4 Seasons):"
+	zone_lbl.add_theme_font_size_override("font_size", 14)
 	zone_lbl.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(zone_lbl)
 
-	var zone_row := HBoxContainer.new()
-	zone_row.add_theme_constant_override("separation", 8)
-	vbox.add_child(zone_row)
+	var zone_grid := GridContainer.new()
+	zone_grid.columns = 4
+	zone_grid.add_theme_constant_override("h_separation", 8)
+	zone_grid.add_theme_constant_override("v_separation", 6)
+	vbox.add_child(zone_grid)
 	for z in RoomVariantCatalog.get_zones():
 		var zid: String = z["zone_id"]
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.text = "%s\n(%s)" % [z["zone_name"], z["category"]]
+		btn.add_theme_font_size_override("font_size", 13)
+		btn.text = "%s (%s)" % [z["zone_name"], z["category"]]
 		btn.pressed.connect(func():
 			_selected_zone_id = zid
 			var variants := RoomVariantCatalog.get_variants_for_zone(zid)
@@ -262,7 +295,7 @@ func _build_setup_overlay() -> void:
 			_rebuild_variant_buttons()
 			_refresh_setup_buttons()
 		)
-		zone_row.add_child(btn)
+		zone_grid.add_child(btn)
 		_zone_buttons[zid] = btn
 
 	_variant_row = HBoxContainer.new()
@@ -278,17 +311,18 @@ func _build_setup_overlay() -> void:
 	# Player 1 species row
 	var p1_lbl := Label.new()
 	p1_lbl.text = "2. Pick Player 1 Species Pair (paired with AI or P2 teammate):"
-	p1_lbl.add_theme_font_size_override("font_size", 15)
+	p1_lbl.add_theme_font_size_override("font_size", 14)
 	p1_lbl.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(p1_lbl)
 
 	var p1_row := HBoxContainer.new()
-	p1_row.add_theme_constant_override("separation", 10)
+	p1_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(p1_row)
 	for sp in SpeciesData.ALL_SPECIES:
 		var info := SpeciesData.get_species_info(sp)
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 13)
 		btn.text = "%s\n(%s & %s)" % [info["name"], info["pair_names"][0], info["pair_names"][1]]
 		btn.pressed.connect(func():
 			_selected_p1_species = sp
@@ -299,6 +333,7 @@ func _build_setup_overlay() -> void:
 
 	# Player 2 local multiplayer toggle & row
 	_p2_toggle_btn = Button.new()
+	_p2_toggle_btn.add_theme_font_size_override("font_size", 13)
 	_p2_toggle_btn.text = "Local 2-Player Mode: OFF (1 Human + 7 AI Pets)"
 	_p2_toggle_btn.pressed.connect(func():
 		_selected_p2_enabled = not _selected_p2_enabled
@@ -307,12 +342,13 @@ func _build_setup_overlay() -> void:
 	vbox.add_child(_p2_toggle_btn)
 
 	var p2_row := HBoxContainer.new()
-	p2_row.add_theme_constant_override("separation", 10)
+	p2_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(p2_row)
 	for sp in SpeciesData.ALL_SPECIES:
 		var info := SpeciesData.get_species_info(sp)
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 13)
 		btn.text = "P2: %s" % info["name"]
 		btn.pressed.connect(func():
 			_selected_p2_enabled = true
@@ -324,14 +360,13 @@ func _build_setup_overlay() -> void:
 
 	var start_btn := Button.new()
 	start_btn.text = "START LEVEL BATTLE!"
-	start_btn.custom_minimum_size = Vector2(0.0, 50.0)
-	start_btn.add_theme_font_size_override("font_size", 21)
+	start_btn.custom_minimum_size = Vector2(0.0, 44.0)
+	start_btn.add_theme_font_size_override("font_size", 20)
 	start_btn.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	start_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW, 3, 12))
 	start_btn.add_theme_stylebox_override("hover", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW.lightened(0.15), 3, 12))
 	start_btn.pressed.connect(func():
-		_setup_panel.visible = false
-		_victory_panel.visible = false
+		hide_overlays()
 		start_match_requested.emit(_selected_p1_species, _selected_p2_enabled, _selected_p2_species, _selected_variant_id)
 	)
 	vbox.add_child(start_btn)
@@ -350,6 +385,7 @@ func _rebuild_variant_buttons() -> void:
 		var vid: String = v["id"]
 		var btn := Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 13)
 		btn.text = v["variant_name"]
 		btn.pressed.connect(func():
 			_selected_variant_id = vid
@@ -361,18 +397,30 @@ func _rebuild_variant_buttons() -> void:
 
 
 func _refresh_setup_buttons() -> void:
-	for zid in _zone_buttons.keys():
+	for z in RoomVariantCatalog.get_zones():
+		var zid: String = z["zone_id"]
+		if not _zone_buttons.has(zid):
+			continue
 		var btn: Button = _zone_buttons[zid]
 		var active: bool = zid == _selected_zone_id
+		var owner := _campaign_progress.get_zone_owner(zid) if _campaign_progress != null else SpeciesData.Species.NONE
+		var owner_tag := " [%s]" % SpeciesData.get_species_name(owner) if owner != SpeciesData.Species.NONE else ""
+		btn.text = "%s%s" % [z["zone_name"], owner_tag]
 		var col := BrandPalette.SKY_BLUE if active else BrandPalette.PAPER_WHITE
-		btn.add_theme_stylebox_override("normal", _make_cartoon_box(col, 4 if active else 2, 10))
+		var border_col := SpeciesData.get_color(owner) if (owner != SpeciesData.Species.NONE and not active) else BrandPalette.INK_BLACK
+		btn.add_theme_stylebox_override("normal", _make_cartoon_box(col, 4 if active else 3, 8, border_col))
 		btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE if active else BrandPalette.INK_BLACK)
 
 	for vid in _variant_buttons.keys():
 		var vbtn: Button = _variant_buttons[vid]
 		var vactive: bool = vid == _selected_variant_id
+		var v_data := RoomVariantCatalog.get_variant(vid)
+		var owner := _campaign_progress.get_level_owner(vid) if _campaign_progress != null else SpeciesData.Species.NONE
+		var tag := " (%s)" % SpeciesData.get_species_name(owner).left(3) if owner != SpeciesData.Species.NONE else ""
+		vbtn.text = "%s%s" % [v_data["variant_name"], tag]
 		var vcol := BrandPalette.SUNSHINE_YELLOW if vactive else BrandPalette.PAPER_WHITE
-		vbtn.add_theme_stylebox_override("normal", _make_cartoon_box(vcol, 4 if vactive else 2, 8))
+		var border_col := SpeciesData.get_color(owner) if (owner != SpeciesData.Species.NONE and not vactive) else BrandPalette.INK_BLACK
+		vbtn.add_theme_stylebox_override("normal", _make_cartoon_box(vcol, 4 if vactive else 3, 8, border_col))
 		vbtn.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 
 	var current_v := RoomVariantCatalog.get_variant(_selected_variant_id)
@@ -398,16 +446,128 @@ func _refresh_setup_buttons() -> void:
 		_p2_toggle_btn.text = "Local 2-Player Mode: OFF (click to add local P2 on Arrows/Gamepad 2)"
 
 
+func _build_campaign_overlay() -> void:
+	_campaign_panel = PanelContainer.new()
+	_campaign_panel.position = Vector2(140.0, 82.0)
+	_campaign_panel.size = Vector2(1000.0, 588.0)
+	_campaign_panel.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.LIVING_ROOM_CREAM, 4, 16))
+	_campaign_panel.visible = false
+	add_child(_campaign_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	_campaign_panel.add_child(vbox)
+
+	var hdr := HBoxContainer.new()
+	hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	hdr.add_theme_constant_override("separation", 12)
+	vbox.add_child(hdr)
+
+	var c_logo := TextureRect.new()
+	c_logo.texture = _load_logo_texture()
+	c_logo.custom_minimum_size = Vector2(52.0, 52.0)
+	c_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	c_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hdr.add_child(c_logo)
+
+	var c_title := Label.new()
+	c_title.text = "HOUSE & GARDEN DOMINANCE MAP (32 LEVELS)"
+	c_title.add_theme_font_size_override("font_size", 24)
+	c_title.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
+	hdr.add_child(c_title)
+
+	_campaign_summary_label = Label.new()
+	_campaign_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_campaign_summary_label.add_theme_font_size_override("font_size", 14)
+	_campaign_summary_label.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
+	vbox.add_child(_campaign_summary_label)
+
+	_campaign_grid = GridContainer.new()
+	_campaign_grid.columns = 5
+	_campaign_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_campaign_grid.add_theme_constant_override("h_separation", 6)
+	_campaign_grid.add_theme_constant_override("v_separation", 6)
+	vbox.add_child(_campaign_grid)
+
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	vbox.add_child(footer)
+
+	var reset_btn := Button.new()
+	reset_btn.text = "Reset Campaign"
+	reset_btn.custom_minimum_size = Vector2(180.0, 40.0)
+	reset_btn.add_theme_font_size_override("font_size", 15)
+	reset_btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
+	reset_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SLAPSTICK_RED, 3, 10))
+	reset_btn.pressed.connect(func(): reset_campaign_requested.emit())
+	footer.add_child(reset_btn)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(spacer)
+
+	var close_btn := Button.new()
+	close_btn.text = "Back to Setup"
+	close_btn.custom_minimum_size = Vector2(200.0, 40.0)
+	close_btn.add_theme_font_size_override("font_size", 16)
+	close_btn.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
+	close_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW, 3, 10))
+	close_btn.pressed.connect(show_setup_overlay)
+	footer.add_child(close_btn)
+
+
+func _refresh_campaign_overlay() -> void:
+	if _campaign_grid == null:
+		return
+	for child in _campaign_grid.get_children():
+		child.queue_free()
+
+	var parts: PackedStringArray = []
+	for sp in SpeciesData.ALL_SPECIES:
+		var lvl_c := _campaign_progress.get_species_level_count(sp) if _campaign_progress != null else 0
+		var zone_c := _campaign_progress.get_species_zone_count(sp) if _campaign_progress != null else 0
+		parts.append("%s: %d/32 (%d zones)" % [SpeciesData.get_species_name(sp), lvl_c, zone_c])
+	var conquered := _campaign_progress.get_total_conquered_levels() if _campaign_progress != null else 0
+	_campaign_summary_label.text = "Conquered: %d/32  |  %s" % [conquered, "   ".join(parts)]
+
+	for z in RoomVariantCatalog.get_zones():
+		var zid: String = z["zone_id"]
+		var z_owner := _campaign_progress.get_zone_owner(zid) if _campaign_progress != null else SpeciesData.Species.NONE
+		var z_lbl := Label.new()
+		z_lbl.text = "%s\n(%s)" % [z["zone_name"], SpeciesData.get_species_name(z_owner) if z_owner != SpeciesData.Species.NONE else "Contested"]
+		z_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		z_lbl.add_theme_font_size_override("font_size", 13)
+		z_lbl.add_theme_color_override("font_color", SpeciesData.get_color(z_owner) if z_owner != SpeciesData.Species.NONE else BrandPalette.INK_BLACK)
+		_campaign_grid.add_child(z_lbl)
+
+		for v in RoomVariantCatalog.get_variants_for_zone(zid):
+			var vid: String = v["id"]
+			var owner := _campaign_progress.get_level_owner(vid) if _campaign_progress != null else SpeciesData.Species.NONE
+			var btn := Button.new()
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			btn.add_theme_font_size_override("font_size", 12)
+			var owner_txt := SpeciesData.get_species_name(owner) if owner != SpeciesData.Species.NONE else "Open"
+			btn.text = "%s\n[%s]" % [v["variant_name"], owner_txt]
+			var bg := SpeciesData.get_color(owner) if owner != SpeciesData.Species.NONE else BrandPalette.PAPER_WHITE
+			btn.add_theme_stylebox_override("normal", _make_cartoon_box(bg, 2, 8))
+			btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE if owner != SpeciesData.Species.NONE else BrandPalette.INK_BLACK)
+			btn.pressed.connect(func():
+				select_campaign_level_requested.emit(vid)
+			)
+			_campaign_grid.add_child(btn)
+
+
 func _build_victory_overlay() -> void:
 	_victory_panel = PanelContainer.new()
-	_victory_panel.position = Vector2(280.0, 155.0)
-	_victory_panel.size = Vector2(720.0, 380.0)
+	_victory_panel.position = Vector2(260.0, 136.0)
+	_victory_panel.size = Vector2(760.0, 420.0)
 	_victory_panel.add_theme_stylebox_override("panel", _make_cartoon_box(BrandPalette.LIVING_ROOM_CREAM, 4, 16))
 	_victory_panel.visible = false
 	add_child(_victory_panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	_victory_panel.add_child(vbox)
 
 	var v_header := HBoxContainer.new()
@@ -425,7 +585,7 @@ func _build_victory_overlay() -> void:
 	_victory_title = Label.new()
 	_victory_title.text = "DOGS DOMINATE THE LEVEL!"
 	_victory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_victory_title.add_theme_font_size_override("font_size", 26)
+	_victory_title.add_theme_font_size_override("font_size", 24)
 	_victory_title.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	v_header.add_child(_victory_title)
 
@@ -433,7 +593,7 @@ func _build_victory_overlay() -> void:
 	_victory_body.text = ""
 	_victory_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_victory_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_victory_body.add_theme_font_size_override("font_size", 16)
+	_victory_body.add_theme_font_size_override("font_size", 15)
 	_victory_body.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	vbox.add_child(_victory_body)
 
@@ -445,7 +605,7 @@ func _build_victory_overlay() -> void:
 	next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	next_btn.custom_minimum_size = Vector2(0.0, 48.0)
 	next_btn.text = "NEXT LEVEL >>"
-	next_btn.add_theme_font_size_override("font_size", 18)
+	next_btn.add_theme_font_size_override("font_size", 17)
 	next_btn.add_theme_color_override("font_color", BrandPalette.INK_BLACK)
 	next_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SUNSHINE_YELLOW, 3, 12))
 	next_btn.pressed.connect(func():
@@ -458,7 +618,7 @@ func _build_victory_overlay() -> void:
 	again_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	again_btn.custom_minimum_size = Vector2(0.0, 48.0)
 	again_btn.text = "REPLAY"
-	again_btn.add_theme_font_size_override("font_size", 18)
+	again_btn.add_theme_font_size_override("font_size", 17)
 	again_btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
 	again_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.RABBITS_GREEN, 3, 12))
 	again_btn.pressed.connect(func():
@@ -467,11 +627,21 @@ func _build_victory_overlay() -> void:
 	)
 	btn_row.add_child(again_btn)
 
+	var map_btn := Button.new()
+	map_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_btn.custom_minimum_size = Vector2(0.0, 48.0)
+	map_btn.text = "DOMINANCE MAP"
+	map_btn.add_theme_font_size_override("font_size", 16)
+	map_btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
+	map_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.HUMAN_DENIM_BLUE, 3, 12))
+	map_btn.pressed.connect(show_campaign_overlay)
+	btn_row.add_child(map_btn)
+
 	var change_btn := Button.new()
 	change_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	change_btn.custom_minimum_size = Vector2(0.0, 48.0)
 	change_btn.text = "LEVEL / PETS"
-	change_btn.add_theme_font_size_override("font_size", 18)
+	change_btn.add_theme_font_size_override("font_size", 16)
 	change_btn.add_theme_color_override("font_color", BrandPalette.PAPER_WHITE)
 	change_btn.add_theme_stylebox_override("normal", _make_cartoon_box(BrandPalette.SKY_BLUE, 3, 12))
 	change_btn.pressed.connect(show_setup_overlay)
@@ -488,12 +658,22 @@ func sync_selected_variant(variant_id: String) -> void:
 
 func show_setup_overlay() -> void:
 	_victory_panel.visible = false
+	_campaign_panel.visible = false
+	_refresh_setup_buttons()
 	_setup_panel.visible = true
+
+
+func show_campaign_overlay() -> void:
+	_setup_panel.visible = false
+	_victory_panel.visible = false
+	_refresh_campaign_overlay()
+	_campaign_panel.visible = true
 
 
 func hide_overlays() -> void:
 	_setup_panel.visible = false
 	_victory_panel.visible = false
+	_campaign_panel.visible = false
 
 
 func update_state(state: Dictionary) -> void:
@@ -520,6 +700,7 @@ func update_state(state: Dictionary) -> void:
 
 
 func show_victory(summary: Dictionary) -> void:
+	var winner_sp: int = int(summary.get("winner_species", SpeciesData.Species.DOGS))
 	var winner_name: String = String(summary.get("winner_name", "Pets")).to_upper()
 	var full_title: String = String(summary.get("full_title", "THE ROOM"))
 	var pair: Array = summary.get("winner_pair", [])
@@ -543,6 +724,14 @@ func show_victory(summary: Dictionary) -> void:
 		])
 	lines.append("")
 	lines.append("Clumsy Human tripped into traps %d time(s)!" % trips)
+
+	if _campaign_progress != null:
+		var lvls := _campaign_progress.get_species_level_count(winner_sp)
+		var zones := _campaign_progress.get_species_zone_count(winner_sp)
+		if _campaign_progress.has_total_house_and_garden_dominance(winner_sp):
+			lines.append("GRAND VICTORY: %s ACHIEVED TOTAL HOUSE & GARDEN DOMINANCE (32/32)!" % winner_name)
+		else:
+			lines.append("House & Garden Campaign: %s hold %d/32 levels (%d/8 core zones dominated)" % [winner_name, lvls, zones])
 
 	_victory_body.text = "\n".join(lines)
 	_victory_panel.visible = true

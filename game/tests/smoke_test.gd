@@ -1,7 +1,8 @@
 extends SceneTree
-## Headless automated smoke test for Quirky (FEAT-0001 + FEAT-0002 + FEAT-0003).
-## Verifies exact RGB palette, 4 Core Zones x 4 Variants = 16 playable levels,
-## cooperative species-pair gameplay, traps, Human Denizen, and CartoonSFX synthesizer.
+## Headless automated smoke test for Quirky (Full 32-Level Campaign + CartoonSFX + Official Logo).
+## Verifies exact RGB palette, 8 Core Zones x 4 Variants = 32 playable levels,
+## CampaignProgress persistence & zone dominance, cooperative gameplay, traps,
+## Human Denizen, and CartoonSFX synthesizer.
 ## Run with: godot --headless --path game --script res://tests/smoke_test.gd
 
 var _failures: PackedStringArray = []
@@ -13,17 +14,18 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return true
 	_ran = true
-	print("=== Quirky Headless Smoke Test (16 Levels + CartoonSFX) ===")
+	print("=== Quirky Headless Smoke Test (32 Levels + Dominance Tracker + SFX + Logo) ===")
 	_test_brand_palette_rgb()
 	_test_room_variant_catalog()
+	_test_campaign_progress()
 	_test_gameplay_and_sfx()
 
-	if _failures.is_empty() and _passed >= 65:
+	if _failures.is_empty() and _passed >= 100:
 		print("ALL %d SMOKE CHECKS PASSED!" % _passed)
 		quit(0)
 	else:
-		if _passed < 65:
-			printerr("FAIL: Expected >= 65 smoke checks to execute, only ran %d" % _passed)
+		if _passed < 100:
+			printerr("FAIL: Expected >= 100 smoke checks to execute, only ran %d" % _passed)
 		for f in _failures:
 			printerr("FAIL: ", f)
 		quit(1)
@@ -39,7 +41,7 @@ func _expect(cond: bool, msg: String) -> void:
 
 
 func _test_brand_palette_rgb() -> void:
-	print("[1] Checking exact RGB values against branding/BRAND.md...")
+	print("[1] Checking exact RGB values & official branding assets...")
 	_expect(BrandPalette.SUNSHINE_YELLOW == Color8(255, 217, 15), "Sunshine Yellow rgb(255, 217, 15)")
 	_expect(BrandPalette.SLAPSTICK_RED == Color8(230, 57, 70), "Slapstick Red rgb(230, 57, 70)")
 	_expect(BrandPalette.SKY_BLUE == Color8(45, 156, 219), "Sky Blue rgb(45, 156, 219)")
@@ -63,54 +65,113 @@ func _test_brand_palette_rgb() -> void:
 
 
 func _test_room_variant_catalog() -> void:
-	print("[2] Checking ADR-0002 RoomVariantCatalog (4 Core Zones x 4 Variants = 16 levels)...")
+	print("[2] Checking ADR-0002 RoomVariantCatalog (8 Core Zones x 4 Variants = 32 levels)...")
 	var all_variants := RoomVariantCatalog.get_all_variants()
-	_expect(all_variants.size() == 16, "RoomVariantCatalog defines 16 playable level presets")
-	_expect(RoomVariantCatalog.get_zones().size() == 4, "RoomVariantCatalog exposes 4 core zones")
+	var zones := RoomVariantCatalog.get_zones()
+	_expect(all_variants.size() == 32, "RoomVariantCatalog defines all 32 playable level presets")
+	_expect(zones.size() == 8, "RoomVariantCatalog exposes all 8 core zones (4 indoor + 4 outdoor)")
 
-	var living := RoomVariantCatalog.get_variants_for_zone(RoomVariantCatalog.ZONE_LIVING_ROOM)
-	var kitchen := RoomVariantCatalog.get_variants_for_zone(RoomVariantCatalog.ZONE_KITCHEN)
-	var garden := RoomVariantCatalog.get_variants_for_zone(RoomVariantCatalog.ZONE_GARDEN_LAWN)
-	var patio := RoomVariantCatalog.get_variants_for_zone(RoomVariantCatalog.ZONE_PATIO)
-	_expect(living.size() == 4, "Living Room has 4 indoor human rearrangement variants")
-	_expect(kitchen.size() == 4, "Kitchen has 4 indoor human rearrangement variants")
-	_expect(garden.size() == 4, "Garden Lawn has 4 outdoor seasonal variants")
-	_expect(patio.size() == 4, "Patio has 4 outdoor seasonal variants")
+	var indoor_zones := 0
+	var outdoor_zones := 0
+	for z in zones:
+		var zid: String = String(z["zone_id"])
+		var variants := RoomVariantCatalog.get_variants_for_zone(zid)
+		_expect(variants.size() == 4, "Zone '%s' defines exactly 4 variants" % zid)
+		if bool(z["is_outdoor"]):
+			outdoor_zones += 1
+			var seasons_seen: Array[String] = []
+			for v in variants:
+				seasons_seen.append(String(v["season"]))
+			_expect(
+				seasons_seen.has("spring") and seasons_seen.has("summer") and seasons_seen.has("autumn") and seasons_seen.has("winter"),
+				"Outdoor zone '%s' covers all 4 seasons" % zid
+			)
+		else:
+			indoor_zones += 1
+	_expect(indoor_zones == 4 and outdoor_zones == 4, "Exactly 4 indoor core rooms and 4 outdoor garden zones")
 
-	for outdoor_zone in [garden, patio]:
-		var seasons_seen: Array[String] = []
-		for v in outdoor_zone:
-			seasons_seen.append(String(v["season"]))
-		_expect(
-			seasons_seen.has("spring") and seasons_seen.has("summer") and seasons_seen.has("autumn") and seasons_seen.has("winter"),
-			"Outdoor zone '%s' covers all 4 seasons" % outdoor_zone[0]["zone_id"]
-		)
+	# Verify signature modifiers across new zones
+	var bedroom_fort := RoomVariantCatalog.get_variant("bedroom_fort")
+	var attic_washday := RoomVariantCatalog.get_variant("attic_washday")
+	var veg_autumn := RoomVariantCatalog.get_variant("veg_patch_autumn")
+	var shed_winter := RoomVariantCatalog.get_variant("garden_shed_winter")
+	_expect(float(bedroom_fort["jump_mult"]) > 1.1, "Bedroom: Pillow Fort applies Super Pillow Bounce")
+	_expect(float(attic_washday["friction_mult"]) < 0.85, "Attic & Laundry: Wash Day applies Soapy Suds slide")
+	_expect(bool(veg_autumn["trap_stealth_bonus"]), "Veg Patch: Autumn enables Harvest Leaves stealth")
+	_expect(float(shed_winter["friction_mult"]) < 0.5, "Garden Shed: Winter applies Icicle Roof icy slide")
 
-	var kitchen_baking := RoomVariantCatalog.get_variant("kitchen_baking")
-	var kitchen_midnight := RoomVariantCatalog.get_variant("kitchen_midnight")
-	var patio_spring := RoomVariantCatalog.get_variant("patio_spring")
-	var patio_winter := RoomVariantCatalog.get_variant("patio_winter")
-	_expect(float(kitchen_baking["friction_mult"]) < 0.85, "Kitchen: Baking Day applies flour-dusting light slide")
-	_expect(bool(kitchen_midnight["trap_stealth_bonus"]), "Kitchen: Midnight Raid enables sneaky trap stealth")
-	_expect(float(patio_spring["jump_mult"]) > 1.05, "Patio: Spring applies Spring Dew Hop jump boost")
-	_expect(float(patio_winter["friction_mult"]) < 0.5, "Patio: Winter applies Frosted Deck icy slide")
-
-	# Cycling through Next Level wraps cleanly through all 16 variants
+	# Cycling through Next Level wraps cleanly through all 32 variants
 	var cursor := RoomVariantCatalog.DEFAULT_VARIANT_ID
-	for _i in range(16):
+	for _i in range(32):
 		cursor = RoomVariantCatalog.get_next_variant_id(cursor)
-	_expect(cursor == RoomVariantCatalog.DEFAULT_VARIANT_ID, "Next-level cycling wraps cleanly across all 16 presets")
+	_expect(cursor == RoomVariantCatalog.DEFAULT_VARIANT_ID, "Next-level cycling wraps cleanly across all 32 presets")
+
+
+func _test_campaign_progress() -> void:
+	print("[3] Checking CampaignProgress persistence & House & Garden Dominance math...")
+	var test_path := "user://quirky_smoke_campaign_test.json"
+	var progress := CampaignProgress.new(test_path)
+	progress.reset_progress(false)
+
+	# Dogs conquer 2 of 4 Living Room variants -> should dominate Living Room zone
+	progress.record_round_result({
+		"variant_id": "living_room_everyday",
+		"winner_species": SpeciesData.Species.DOGS,
+		"privilege_stars": {SpeciesData.Species.DOGS: 2},
+		"humans_tripped": 3,
+	}, true)
+	progress.record_round_result({
+		"variant_id": "living_room_party",
+		"winner_species": SpeciesData.Species.DOGS,
+		"privilege_stars": {SpeciesData.Species.DOGS: 1},
+		"humans_tripped": 2,
+	}, true)
+
+	_expect(progress.get_level_owner("living_room_everyday") == SpeciesData.Species.DOGS, "Campaign records level winner for Living Room: Everyday")
+	_expect(progress.get_species_level_count(SpeciesData.Species.DOGS) == 2, "Dogs own 2/32 conquered levels")
+	_expect(progress.get_zone_owner(RoomVariantCatalog.ZONE_LIVING_ROOM) == SpeciesData.Species.DOGS, "Owning 2/4 variants dominates Living Room core zone")
+	_expect(progress.get_species_zone_count(SpeciesData.Species.DOGS) == 1, "Dogs dominate 1/8 core zones")
+	_expect(progress.total_humans_tripped == 5, "Campaign tracks cumulative clumsy human trips (5)")
+
+	# Reload from disk into a fresh instance
+	var reloaded := CampaignProgress.new(test_path)
+	_expect(reloaded.load_from_disk(), "CampaignProgress reloads cleanly from JSON")
+	_expect(reloaded.get_species_level_count(SpeciesData.Species.DOGS) == 2, "Reloaded campaign preserves Dogs level count")
+	_expect(reloaded.get_zone_owner(RoomVariantCatalog.ZONE_LIVING_ROOM) == SpeciesData.Species.DOGS, "Reloaded campaign preserves Living Room dominance")
+	_expect(int(reloaded.total_privileges_earned[SpeciesData.Species.DOGS]) == 3, "Reloaded campaign preserves Human Privilege stars")
+
+	# Conquer all 32 levels for Cats -> Total House & Garden Dominance!
+	for v in RoomVariantCatalog.get_all_variants():
+		reloaded.record_round_result({
+			"variant_id": String(v["id"]),
+			"winner_species": SpeciesData.Species.CATS,
+			"privilege_stars": {},
+			"humans_tripped": 0,
+		}, false)
+	_expect(reloaded.has_total_house_and_garden_dominance(SpeciesData.Species.CATS), "Owning all 32/32 levels grants Total House & Garden Dominance")
+	_expect(reloaded.get_species_zone_count(SpeciesData.Species.CATS) == 8, "Owning all 32/32 levels dominates all 8/8 core zones")
+
+	reloaded.reset_progress(false)
+	_expect(reloaded.get_total_conquered_levels() == 0, "CampaignProgress reset_progress clears all ownership")
+
+	# Remove temporary test file
+	var abs_test := ProjectSettings.globalize_path(test_path)
+	if FileAccess.file_exists(abs_test):
+		DirAccess.remove_absolute(abs_test)
 
 
 func _test_gameplay_and_sfx() -> void:
-	print("[3] Instantiating Main.tscn & verifying gameplay across all 16 levels + CartoonSFX...")
+	print("[4] Instantiating Main.tscn & verifying gameplay across all 32 levels + CartoonSFX...")
 	var main_scene: PackedScene = load("res://scenes/Main.tscn")
 	_expect(main_scene != null, "Main.tscn loads cleanly")
 	if main_scene == null:
 		return
 
-	var main_inst := main_scene.instantiate()
+	var main_inst: Main = main_scene.instantiate()
 	root.add_child(main_inst)
+	# Isolate campaign save path during smoke run so user's real save isn't modified
+	main_inst.campaign.save_path = "user://quirky_smoke_main_test.json"
+	main_inst.campaign.reset_progress(false)
 
 	var room: LivingRoom = main_inst.get_node("LivingRoom")
 	var hud: GameHUD = main_inst.get_node("GameHUD")
@@ -188,36 +249,31 @@ func _test_gameplay_and_sfx() -> void:
 	var collected := duster.collect_by(dog_pets[1], room)
 	_expect(collected and room.territory_grid.get_species_count(SpeciesData.Species.DOGS) >= before_dogs, "Household power-up (Feather Duster) collects cleanly")
 
-	# Verify dynamic level loading across all 16 presets (4 core zones x 4 variants)
+	# Verify dynamic level loading across ALL 32 presets (8 core zones x 4 variants)
 	var distinct_tile_counts: Dictionary = {}
 	for v in RoomVariantCatalog.get_all_variants():
 		room.load_variant(String(v["id"]))
 		var tcount := room.territory_grid.get_total_tiles()
 		distinct_tile_counts[tcount] = true
 		_expect(tcount >= 40, "Variant '%s' builds >= 40 claimable tiles (%d)" % [v["id"], tcount])
-	_expect(distinct_tile_counts.size() >= 4, "16 presets rebuild distinct platform layouts (%d distinct tile counts)" % distinct_tile_counts.size())
+	_expect(distinct_tile_counts.size() >= 6, "32 presets rebuild distinct platform layouts (%d distinct tile counts)" % distinct_tile_counts.size())
 
-	# Verify Kitchen: Midnight Raid stealth & Patio: Winter outdoor round completion
-	room.start_round(SpeciesData.Species.CATS, false, SpeciesData.Species.CATS, "kitchen_midnight")
-	var midnight_trap := room.plant_trap_for_pet(room.pets[0])
-	_expect(midnight_trap.extra_stealth, "Kitchen: Midnight Raid marks planted traps with extra stealth")
-
-	room.start_round(SpeciesData.Species.GUINEA_PIGS, false, SpeciesData.Species.GUINEA_PIGS, "patio_winter")
-	_expect(room.get_friction_mult() < 0.5, "Patio: Winter exposes low friction_mult to pets")
-
-	var round_summaries: Array = []
-	room.round_finished.connect(func(summary: Dictionary): round_summaries.append(summary))
+	# Verify Garden Shed: Winter round victory automatically updates Main.campaign
+	room.start_round(SpeciesData.Species.GUINEA_PIGS, false, SpeciesData.Species.GUINEA_PIGS, "garden_shed_winter")
 	var total := room.territory_grid.get_total_tiles()
 	var target := int(ceil(float(total) * LivingRoom.DOMINANCE_WIN_RATIO))
 	for i in range(target):
 		room.territory_grid.tiles[i].claim(SpeciesData.Species.GUINEA_PIGS)
-	_expect(not room.round_active and round_summaries.size() == 1, "Reaching 75% dominance finishes the Patio: Winter round")
-	if not round_summaries.is_empty():
-		_expect(
-			round_summaries[0]["winner_species"] == SpeciesData.Species.GUINEA_PIGS
-			and round_summaries[0]["variant_id"] == "patio_winter",
-			"Victory summary declares Guinea Pigs winner of Patio: Winter"
-		)
+	_expect(not room.round_active, "Reaching 75% dominance finishes Garden Shed: Winter round")
+	_expect(
+		main_inst.campaign.get_level_owner("garden_shed_winter") == SpeciesData.Species.GUINEA_PIGS,
+		"Main automatically records Garden Shed: Winter victory into CampaignProgress"
+	)
+
+	# Clean up isolated smoke save file
+	var abs_main_test := ProjectSettings.globalize_path(main_inst.campaign.save_path)
+	if FileAccess.file_exists(abs_main_test):
+		DirAccess.remove_absolute(abs_main_test)
 
 	root.remove_child(main_inst)
 	main_inst.free()
